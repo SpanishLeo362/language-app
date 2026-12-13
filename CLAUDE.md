@@ -1,0 +1,12 @@
+# Hablo – notes for Claude
+
+Leonidas's personal language-learning app (Duolingo-style). Personal use only. He has no programming knowledge: he never edits code; explain everything in plain words.
+
+- **Live app:** https://spanishleo362.github.io/language-app/ (GitHub Pages, branch `main`, repo root). Installed as a PWA on his Windows PC (Edge) and Samsung Galaxy S25 Ultra (Chrome); the phone is his main streak device.
+- **Stack:** plain HTML/CSS/JS, no build step: `index.html`, `css/app.css`, `js/app.js`, `sw.js`, `manifest.webmanifest`, `icons/`, `schema/`.
+- **No change to the app without his approval in plain words.** Releases: `docs/RELEASING.md` (always bump `VERSION` in `sw.js` and `APP_VERSION` in `js/app.js`; PR into `main`; never push to `main` directly).
+- **Book content never enters this public repo.** Lesson packs, book text, per-section build scripts and backups stay in the Claude project's files and on his devices. Check every diff before committing.
+- **Lesson packs:** format `docs/FORMAT-NOTES.md` + `schema/lessonpack.schema.json`; how to make one `docs/MAKING-A-PACK.md`; tools `tools/packkit.py`, `tools/validate_pack.py`, pattern `tools/example_build.py`.
+- **Storage:** IndexedDB `hablo` per device; backup file format `hablo-backup`, restore merges progress. Don't break stored progress.
+- **v1 rules in the app:** streak = any day with XP; freeze earned every 7-day streak (max 2, start 1); level n needs 100+50(n-1) XP; spaced-repetition boxes 0,1,3,7,14,30,60,120 days; lesson XP 10+2×exercises (+5 perfect); review 2 XP per correct +5.
+- **Planned:** v2 PC↔phone sync; French packs later. Add features only after he has used the app daily and asks.

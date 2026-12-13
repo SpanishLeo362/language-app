@@ -14,7 +14,7 @@ A small installable web app (PWA) for practising a language from **lesson packs*
 - Language picker: a language appears once a pack for it is imported (Spanish first, French later).
 
 ## Lesson-pack format
-`schema/lessonpack.schema.json` (format version 1).
+`schema/lessonpack.schema.json` (format version 1), notes in `docs/FORMAT-NOTES.md`. Making a pack: `docs/MAKING-A-PACK.md`. Tools (no book content): `tools/packkit.py`, `tools/validate_pack.py`, `tools/example_build.py`.
 
-## Hosting
-GitHub Pages, served from the repository root. Bump `VERSION` in `sw.js` and `APP_VERSION` in `js/app.js` on each release so devices pick up the update.
+## Hosting and releases
+GitHub Pages from the root of `main`. See `docs/RELEASING.md`: bump `VERSION` in `sw.js` and `APP_VERSION` in `js/app.js` on each release so devices pick up the update.

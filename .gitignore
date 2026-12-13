@@ -6,3 +6,10 @@ packs/
 backups/
 lh-backup-*.json
 node_modules/
+hablo-backup-*.json
+# Real build scripts and book files contain book text: never commit.
+tools/build_*.py
+books/
+*.pdf
+*.epub
+*.txt

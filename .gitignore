@@ -1,0 +1,8 @@
+# Lesson packs contain book extracts: they stay on Leonidas's devices, never in this public repo.
+*.lessonpack.json
+es-*.json
+fr-*.json
+packs/
+backups/
+lh-backup-*.json
+node_modules/

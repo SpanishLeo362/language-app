@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lh-lessonpack/1",
+  "title": "Lesson pack, format version 1",
+  "description": "One book section turned into one app unit. Item ids (vocab, phrases, grammar) are scoped to the language, not the book, so the same word met again in a later section or book reinforces the same spaced-repetition card. Sentence, lesson and exercise ids are scoped to the pack.",
+  "type": "object",
+  "required": ["format", "formatVersion", "packId", "language", "source", "unit", "items", "lessons"],
+  "additionalProperties": false,
+  "properties": {
+    "format": { "const": "lh-lessonpack" },
+    "formatVersion": { "const": 1 },
+    "packId": { "type": "string", "pattern": "^[a-z]{2}-[a-z0-9-]+-s[0-9]+\\.[0-9]+$", "description": "language-book-section, e.g. es-l116-libro1-s1.1" },
+    "packVersion": { "type": "integer", "minimum": 1, "description": "Raise when the pack is corrected; progress is kept because ids do not change." },
+    "createdAt": { "type": "string" },
+    "language": {
+      "type": "object",
+      "required": ["target", "targetName", "support", "ttsLocale"],
+      "additionalProperties": false,
+      "properties": {
+        "target": { "type": "string", "pattern": "^[a-z]{2}$", "description": "ISO 639-1: es, fr" },
+        "targetName": { "type": "string" },
+        "support": { "type": "string", "pattern": "^[a-z]{2}$", "description": "Language of explanations (en)" },
+        "ttsLocale": { "type": "string", "description": "Voice for text-to-speech and speech recognition, e.g. es-ES, fr-FR" },
+        "level": { "type": "string", "description": "CEFR level of the material, e.g. A2-B1" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["bookId", "bookTitle", "section", "sectionTitle"],
+      "additionalProperties": false,
+      "properties": {
+        "bookId": { "type": "string" },
+        "bookTitle": { "type": "string" },
+        "unitOfBook": { "type": "string" },
+        "section": { "type": "string" },
+        "sectionTitle": { "type": "string" },
+        "pages": { "type": "string" },
+        "answerKeyPages": { "type": "string" },
+        "transcriptPages": { "type": "string" },
+        "privateUseOnly": { "type": "boolean" }
+      }
+    },
+    "unit": {
+      "type": "object",
+      "required": ["id", "order", "title", "titleEn"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "order": { "type": "integer", "description": "Position in the course (book order)" },
+        "title": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "summary": { "type": "string" },
+        "canDo": { "type": "array", "items": { "type": "string" }, "description": "What the learner can do after the unit" }
+      }
+    },
+    "items": {
+      "type": "object",
+      "required": ["vocab", "phrases", "sentences", "grammar"],
+      "additionalProperties": false,
+      "properties": {
+        "vocab": { "type": "array", "items": { "$ref": "#/$defs/vocab" } },
+        "phrases": { "type": "array", "items": { "$ref": "#/$defs/phrase" } },
+        "sentences": { "type": "array", "items": { "$ref": "#/$defs/sentence" } },
+        "grammar": { "type": "array", "items": { "$ref": "#/$defs/grammar" } }
+      }
+    },
+    "lessons": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/lesson" } }
+  },
+  "$defs": {
+    "ref": { "type": "string", "description": "Where in the book: page, activity, audio/video number" },
+    "example": {
+      "type": "object",
+      "required": ["es", "en"],
+      "additionalProperties": false,
+      "properties": { "es": { "type": "string" }, "en": { "type": "string" }, "ref": { "$ref": "#/$defs/ref" } },
+      "description": "Key 'es' holds the target-language text whatever the language (kept short for readability)."
+    },
+    "vocab": {
+      "type": "object",
+      "required": ["id", "es", "en", "pos"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z]{2}:v:[a-z0-9-]+$" },
+        "es": { "type": "string", "description": "Target-language form shown to the learner, nouns with article" },
+        "en": { "type": "string" },
+        "pos": { "enum": ["noun", "verb", "adjective", "adverb", "preposition", "pronoun", "conjunction", "interjection", "expression"] },
+        "gender": { "enum": ["m", "f", "m/f"] },
+        "feminine": { "type": "string" },
+        "plural": { "type": "string" },
+        "note": { "type": "string" },
+        "example": { "$ref": "#/$defs/example" },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "phrase": {
+      "type": "object",
+      "required": ["id", "kind", "es", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z]{2}:p:[a-z0-9-]+$" },
+        "kind": { "enum": ["idiom", "expression", "collocation"] },
+        "es": { "type": "string" },
+        "en": { "type": "string" },
+        "literal": { "type": "string" },
+        "note": { "type": "string" },
+        "example": { "$ref": "#/$defs/example" }
+      }
+    },
+    "sentence": {
+      "type": "object",
+      "required": ["id", "es", "en"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "es": { "type": "string" },
+        "en": { "type": "string" },
+        "speaker": { "type": "string" },
+        "ref": { "$ref": "#/$defs/ref" },
+        "itemIds": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "grammar": {
+      "type": "object",
+      "required": ["id", "title", "explanation", "examples"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z]{2}:g:[a-z0-9-]+$" },
+        "title": { "type": "string" },
+        "kind": { "enum": ["grammar", "pronunciation", "vocabulary-building", "skill"] },
+        "explanation": { "type": "string", "description": "Short English explanation" },
+        "rules": { "type": "array", "items": { "type": "string" } },
+        "table": {
+          "type": "object",
+          "required": ["columns", "rows"],
+          "properties": {
+            "columns": { "type": "array", "items": { "type": "string" } },
+            "rows": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+          }
+        },
+        "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
+        "ref": { "$ref": "#/$defs/ref" }
+      }
+    },
+    "lesson": {
+      "type": "object",
+      "required": ["id", "order", "title", "titleEn", "goal", "exercises"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "order": { "type": "integer" },
+        "title": { "type": "string" },
+        "titleEn": { "type": "string" },
+        "goal": { "type": "string" },
+        "teaches": { "type": "array", "items": { "type": "string" }, "description": "Item ids introduced here (shown as tips before the lesson)" },
+        "xp": { "type": "integer" },
+        "exercises": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/exercise" } }
+      }
+    },
+    "exercise": {
+      "type": "object",
+      "required": ["id", "type", "skill", "itemIds"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": {
+          "enum": ["choose", "match_pairs", "fill_blank", "word_bank", "translate", "listen_choose", "listen_type", "listen_fill", "read_choose", "speak_repeat", "speak_answer", "write_free"]
+        },
+        "skill": { "enum": ["reading", "writing", "listening", "speaking"] },
+        "itemIds": { "type": "array", "items": { "type": "string" }, "description": "Items this exercise practises; a mistake sends them to mistakes review" },
+        "difficulty": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "ref": { "$ref": "#/$defs/ref" },
+        "instruction": { "type": "string", "description": "Short English instruction shown above the exercise" },
+        "prompt": { "type": "string" },
+        "audioText": { "type": "string", "description": "Read aloud by text-to-speech in language.ttsLocale" },
+        "passage": { "type": "string" },
+        "text": { "type": "string", "description": "Sentence with ___ for each blank" },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "answer": { "type": "integer", "description": "Index of the correct option" },
+        "accept": { "type": "array", "items": { "type": "string" }, "description": "Accepted typed answers; first is the model answer" },
+        "blanks": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "listen_fill / multi-blank: accepted answers per blank" },
+        "tiles": { "type": "array", "items": { "type": "string" }, "description": "word_bank: correct order" },
+        "distractors": { "type": "array", "items": { "type": "string" } },
+        "pairs": { "type": "array", "items": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 } },
+        "mustIncludeAny": { "type": "array", "items": { "type": "string" }, "description": "speak_answer: spoken answer must contain one of these" },
+        "modelAnswers": { "type": "array", "items": { "type": "string" } },
+        "checklist": { "type": "array", "items": { "type": "string" }, "description": "write_free: self-check points" },
+        "translation": { "type": "string" },
+        "hint": { "type": "string" },
+        "explain": { "type": "string", "description": "Feedback shown after answering" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "enum": ["choose", "listen_choose", "read_choose"] } } }, "then": { "required": ["options", "answer"] } },
+        { "if": { "properties": { "type": { "const": "match_pairs" } } }, "then": { "required": ["pairs"] } },
+        { "if": { "properties": { "type": { "const": "fill_blank" } } }, "then": { "required": ["text"], "anyOf": [{ "required": ["accept"] }, { "required": ["options", "answer"] }] } },
+        { "if": { "properties": { "type": { "const": "word_bank" } } }, "then": { "required": ["prompt", "tiles"] } },
+        { "if": { "properties": { "type": { "const": "translate" } } }, "then": { "required": ["prompt", "accept"] } },
+        { "if": { "properties": { "type": { "const": "listen_type" } } }, "then": { "required": ["audioText", "accept"] } },
+        { "if": { "properties": { "type": { "const": "listen_fill" } } }, "then": { "required": ["audioText", "text", "blanks"] } },
+        { "if": { "properties": { "type": { "const": "listen_choose" } } }, "then": { "required": ["audioText"] } },
+        { "if": { "properties": { "type": { "const": "read_choose" } } }, "then": { "required": ["passage"] } },
+        { "if": { "properties": { "type": { "const": "speak_repeat" } } }, "then": { "required": ["prompt"] } },
+        { "if": { "properties": { "type": { "const": "speak_answer" } } }, "then": { "required": ["prompt", "modelAnswers"] } },
+        { "if": { "properties": { "type": { "const": "write_free" } } }, "then": { "required": ["prompt", "modelAnswers"] } }
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR' },
@@ -421,6 +421,20 @@ function beep(ok) {
   } catch (e) { /* ignore */ }
 }
 
+function fanfare() {
+  if (!S.P.settings.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    [523, 659, 784, 1047].forEach((f, i) => {
+      const o = actx.createOscillator(); const g = actx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      const t0 = actx.currentTime + i * 0.12;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + (i === 3 ? 0.5 : 0.2));
+      o.connect(g).connect(actx.destination); o.start(t0); o.stop(t0 + 0.55);
+    });
+  } catch (e) { /* ignore */ }
+}
+
 /* ---------------- UI primitives ---------------- */
 let toastTimer = null;
 function toast(msg, ms = 2600) {
@@ -435,7 +449,7 @@ function modal(title, bodyHtml, buttons = [{ label: 'OK' }]) {
     $$('button[data-i]', m).forEach((b) => b.onclick = () => { m.classList.add('hidden'); m.innerHTML = ''; res(buttons[+b.dataset.i].value); });
   });
 }
-const speakBtn = (text, cls = '') => `<button class="speak ${cls}" data-say="${esc(text)}" title="Listen" aria-label="Listen">🔊</button>`;
+const speakBtn = (text, cls = '') => `<button class="speak ${cls}" data-say="${esc(text)}" title="Listen" aria-label="Listen">${Look.icon('speaker')}</button>`;
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-say]');
   if (b) { e.preventDefault(); Speech.say(b.dataset.say, { slow: b.dataset.slow === '1' }); }
@@ -449,11 +463,11 @@ function strengthBars(id) {
 function renderTop() {
   const st = streakInfo(); const L = LANGS[S.P.lang] || { flag: '🌐', name: S.P.lang };
   $('#topbar').innerHTML = `
-    <button class="lang-pill" id="langBtn" aria-label="Choose language"><span>${L.flag}</span><span>${esc(L.name)}</span><span class="muted">▾</span></button>
+    <button class="lang-pill" id="langBtn" aria-label="Choose language"><span class="lang-code">${esc(S.P.lang.toUpperCase())}</span><span>${esc(L.name)}</span><svg class="ic chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div class="stat-chips">
-      <span class="chip fire ${st.today ? '' : 'off'}" title="Day streak">🔥 ${st.streak}</span>
-      <span class="chip ice" title="Streak freezes">❄️ ${S.P.freezes}</span>
-      <span class="chip xp" title="Level">⭐ ${levelInfo().level}</span>
+      <span class="chip fire ${st.today ? '' : 'off'}" title="Day streak">${Look.icon('flame')} ${st.streak}</span>
+      <span class="chip ice" title="Streak freezes">${Look.icon('snow')} ${S.P.freezes}</span>
+      <span class="chip xp" title="Level">${Look.icon('star', 'sunfill')} ${levelInfo().level}</span>
     </div>`;
   $('#langBtn').onclick = chooseLanguage;
   const due = S.idx ? dueCards().length + mistakesList().length : 0;
@@ -482,26 +496,23 @@ async function chooseLanguage() {
 $$('#tabs .tab').forEach((t) => t.onclick = () => { S.tab = t.dataset.tab; render(); window.scrollTo(0, 0); });
 
 function render() {
+  if (!render.iconsDone) { render.iconsDone = true; $$('#tabs .tab').forEach((t) => { const ti = $('.ti', t); if (ti) ti.innerHTML = Look.icon({ learn: 'home', review: 'review', progress: 'chart', settings: 'gear' }[t.dataset.tab]); }); }
   renderTop();
   const v = $('#view');
   ({ learn: renderLearn, review: renderReview, progress: renderProgress, settings: renderSettings })[S.tab](v);
 }
 
 /* ---------------- Learn tab ---------------- */
-function goalRing(xp, goal) {
-  const r = 32, c = 2 * Math.PI * r, f = clamp(xp / goal, 0, 1);
-  return `<svg class="ring" viewBox="0 0 76 76"><circle class="bgc" cx="38" cy="38" r="${r}"/><circle class="fgc" cx="38" cy="38" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - f)}" transform="rotate(-90 38 38)"/><text x="38" y="44" text-anchor="middle">${f >= 1 ? '✔' : Math.round(f * 100) + '%'}</text></svg>`;
-}
 function nextLesson() {
   for (const p of S.idx.packs) for (const L of p.lessons.slice().sort((a, b) => a.order - b.order)) if (!S.P.lessonsDone[L.id]) return L.id;
   return null;
 }
 function renderLearn(v) {
   const banners = [];
-  if (S.swWaiting) banners.push(`<div class="banner"><span>✨</span><span class="grow">A new version of the app is ready.</span><button class="btn small" id="updBtn">Update</button></div>`);
-  if (S.installEvt) banners.push(`<div class="banner"><span>📲</span><span class="grow">Install this app for quick access and offline use.</span><button class="btn small" id="instBtn">Install</button></div>`);
+  if (S.swWaiting) banners.push(`<div class="banner">${Look.icon('sparkle')}<span class="grow">A new version of the app is ready.</span><button class="btn small" id="updBtn">Update</button></div>`);
+  if (S.installEvt) banners.push(`<div class="banner">${Look.icon('phone')}<span class="grow">Install this app for quick access and offline use.</span><button class="btn small" id="instBtn">Install</button></div>`);
   if (!S.idx.packs.length) {
-    v.innerHTML = banners.join('') + `<div class="card empty"><div class="big">📚</div><h2>Welcome!</h2>
+    v.innerHTML = banners.join('') + `<div class="card empty">${Look.sol('happy', 'big')}<h2>Welcome!</h2>
       <p>Add your first lesson pack to start learning ${esc(langName())}.</p>
       <p class="muted small">A lesson pack is a <b>.json</b> file made from your book. Save it on this device (for example in Downloads), then tap the button below and pick it.</p>
       <button class="btn block" id="impBtn">Import a lesson pack</button></div>`;
@@ -513,30 +524,37 @@ function renderLearn(v) {
   const st = streakInfo();
   const due = dueCards().length, mis = mistakesList().length, nw = newItems().length;
   const nl = nextLesson();
+  const hr = new Date().getHours();
+  const hello = S.P.lang === 'fr' ? (hr < 18 ? 'Bonjour !' : 'Bonsoir !')
+    : S.P.lang === 'es' ? (hr < 12 ? '¡Buenos días!' : hr < 20 ? '¡Buenas tardes!' : '¡Buenas noches!') : 'Hello!';
+  const left = Math.max(0, goal - r.xp);
+  const msg = r.xp >= goal ? (st.today ? `Daily goal done and your ${st.streak}-day streak is safe.` : 'Daily goal done!')
+    : st.today ? `${r.xp} of ${goal} XP today. Streak safe; ${left} XP to your goal.`
+      : st.streak ? `One lesson or review today keeps your ${st.streak}-day streak.` : 'Finish a lesson to start a streak.';
   let html = banners.join('') + `
-    <div class="card goal-card">${goalRing(r.xp, goal)}
-      <div class="grow"><h3>Daily goal</h3><div><b>${r.xp}</b> / ${goal} XP today</div>
-      <div class="small muted">${st.today ? '🔥 Streak safe for today. ' : (st.streak ? '🔥 Do one lesson or review today to keep your ' + st.streak + '-day streak.' : 'Finish a lesson to start a streak.')}</div></div>
+    <div class="card goal-card">${Look.sol(r.xp >= goal ? 'cheer' : 'happy')}
+      <div class="grow"><h3>${esc(hello)}</h3><div class="small muted">${esc(msg)}</div>
+      <div class="bar" title="${r.xp} / ${goal} XP today"><i style="width:${clamp(r.xp / goal, 0, 1) * 100}%"></i></div></div>
     </div>
     <div class="quick">
-      <button class="btn ${nl ? '' : 'ghost'}" id="contBtn">▶ ${nl ? 'Continue' : 'All done!'}</button>
-      <button class="btn purple" id="revBtn">🔁 Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
+      <button class="btn ${nl ? '' : 'ghost'}" id="contBtn">${Look.icon('play')} ${nl ? 'Continue' : 'All done!'}</button>
+      <button class="btn purple" id="revBtn">${Look.icon('review')} Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
     </div>
-    ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">🎯 Mistakes review <span class="tag">${mis}</span></button>` : ''}`;
+    ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">${Look.icon('target')} Mistakes review <span class="tag">${mis}</span></button>` : ''}`;
+  const offs = [4, 20, 34, 20, 4, 12, 26, 12];
   for (const p of S.idx.packs) {
     const ls = p.lessons.slice().sort((a, b) => a.order - b.order);
     const done = ls.filter((L) => S.P.lessonsDone[L.id]).length;
-    html += `<div class="unit-head"><div class="sub">Unit ${p.unit.order} · Section ${esc(p.source.section)}</div>
+    html += `<section class="unit-card">${Look.unitArt(p.unit)}<div class="body"><div class="kicker">Unit ${p.unit.order} · Section ${esc(p.source.section)}</div>
       <h2>${esc(p.unit.title)}</h2><div class="sub">${esc(p.unit.titleEn)}</div>
-      <div class="row"><div class="bar grow"><i style="width:${(done / ls.length) * 100}%"></i></div><b>${done}/${ls.length}</b></div>
-      <div class="row wrap"><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="guide">📖 Guide &amp; grammar</button><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="words">🗂 Words</button></div></div>
+      <div class="row"><div class="bar fire grow"><i style="width:${(done / ls.length) * 100}%"></i></div><b>${done}/${ls.length}</b></div>
+      <div class="row wrap"><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="guide">${Look.icon('book')} Guide &amp; grammar</button><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="words">${Look.icon('cards')} Words</button></div></div></section>
       <div class="path">`;
     ls.forEach((L, i) => {
       const d = S.P.lessonsDone[L.id];
       const cls = d ? 'done' : (L.id === nl ? 'next' : 'todo');
-      const off = [0, 60, 90, 60, 0, -60, -90, -60][i % 8];
-      html += `<div class="node-wrap" style="transform:translateX(${off}px)"><button class="node ${cls}" data-lesson="${esc(L.id)}">${d ? '★' : (L.id === nl ? '▶' : L.order)}</button>
-        <div class="node-label">${esc(L.title)}<small>${esc(L.titleEn)}</small></div></div>`;
+      html += `<div class="node-wrap" style="margin-left:${offs[i % offs.length]}%"><button class="node ${cls}" data-lesson="${esc(L.id)}" aria-label="Lesson ${L.order}: ${esc(L.title)}">${d ? Look.icon('check') : (L.id === nl ? Look.icon('play') : L.order)}</button>
+        <div class="node-label">${L.id === nl ? '<span class="go">START</span><br>' : ''}${esc(L.title)}<small>${esc(L.titleEn)}</small></div></div>`;
     });
     html += `</div>`;
   }
@@ -561,7 +579,7 @@ function itemTipHtml(it) {
   }
   const exs = (it.example ? [it.example] : []).concat(it.extraExamples || []);
   return `<div class="card tip"><div class="row">${speakBtn(it.es.split(' / ')[0])}<div class="grow"><div class="es">${esc(it.es)}</div><div>${esc(it.en)}${it.literal ? ` <span class="muted small">(lit. ${esc(it.literal)})</span>` : ''}</div></div></div>
-    ${it.note ? `<p class="small muted" style="margin:8px 0 0">💡 ${esc(it.note)}</p>` : ''}
+    ${it.note ? `<p class="small muted" style="margin:8px 0 0">${Look.icon('bulb')} ${esc(it.note)}</p>` : ''}
     ${exs.slice(0, 2).map((e) => `<div class="row" style="margin-top:8px">${speakBtn(e.es)}<div><div>${esc(e.es)}</div><div class="small muted">${esc(e.en)}</div></div></div>`).join('')}</div>`;
 }
 function lessonSheet(lessonId) {
@@ -571,7 +589,7 @@ function lessonSheet(lessonId) {
   m.innerHTML = `<div class="modal-box sheet-lesson"><div class="small muted">Lesson ${L.order}</div><h3>${esc(L.title)} <span class="muted">· ${esc(L.titleEn)}</span></h3>
     <p class="goal">${esc(L.goal)}</p>
     <p class="small muted">${L.exercises.length} exercises · up to ${lessonXP(L) + 5} XP${d ? ` · best score ${Math.round(d.bestAcc * 100)}%` : ''}</p>
-    <div class="row wrap"><button class="btn ghost small" id="mClose">Close</button>${(L.teaches || []).length ? '<button class="btn ghost small" id="mTips">📖 Tips</button>' : ''}<button class="btn small" id="mStart">${d ? 'Practise again' : 'Start'}</button></div></div>`;
+    <div class="row wrap"><button class="btn ghost small" id="mClose">Close</button>${(L.teaches || []).length ? `<button class="btn ghost small" id="mTips">${Look.icon('book')} Tips</button>` : ''}<button class="btn small" id="mStart">${d ? 'Practise again' : 'Start'}</button></div></div>`;
   m.classList.remove('hidden');
   $('#mClose').onclick = () => m.classList.add('hidden');
   $('#mStart').onclick = () => { m.classList.add('hidden'); startLesson(lessonId, !d); };
@@ -602,18 +620,18 @@ function unitWords(packId) {
 
 /* ---------------- Review tab ---------------- */
 function renderReview(v) {
-  if (!S.idx.packs.length) { v.innerHTML = `<div class="card empty"><div class="big">🔁</div><p>Import a lesson pack first (Settings → Lesson packs).</p></div>`; return; }
+  if (!S.idx.packs.length) { v.innerHTML = `<div class="card empty">${Look.sol('sleepy', 'big')}<p>Import a lesson pack first (Settings → Lesson packs).</p></div>`; return; }
   const due = dueCards().length, nw = newItems().length, mis = mistakesList().length;
   const learning = Object.keys(S.P.cards).filter((id) => S.idx.items[id]).length;
   v.innerHTML = `<h1>Review</h1>
-    <div class="card"><h3>🔁 Spaced repetition</h3>
+    <div class="card"><h3>${Look.icon('review')} Spaced repetition</h3>
       <p>${due ? `<b>${due}</b> item${due > 1 ? 's are' : ' is'} due today.` : 'Nothing due right now.'} ${nw ? `${nw} new words waiting from the units you've started.` : ''}</p>
       <p class="small muted">Items come back after 1, 3, 7, 14, 30… days. Get one wrong and it comes back sooner.</p>
       <button class="btn purple block" id="rv" ${due || nw ? '' : 'disabled'}>${due ? 'Start review' : (nw ? 'Learn new words' : 'All caught up')}</button></div>
-    <div class="card"><h3>🎯 Mistakes review</h3>
+    <div class="card"><h3>${Look.icon('target')} Mistakes review</h3>
       <p>${mis ? `<b>${mis}</b> exercise${mis > 1 ? 's' : ''} you got wrong. Get each one right to clear it.` : 'No mistakes waiting. Nice!'}</p>
       <button class="btn fire block" id="mr" ${mis ? '' : 'disabled'}>Practise mistakes</button></div>
-    <div class="card"><h3>📊 Your memory</h3>
+    <div class="card"><h3>${Look.icon('chart')} Your memory</h3>
       <div class="row"><div class="grow">Learning</div><b>${learning}</b></div>
       <div class="row"><div class="grow">Known well (reviewed 3+ times correctly)</div><b>${knownCount()}</b></div></div>`;
   $('#rv').onclick = () => startReview();
@@ -643,19 +661,19 @@ function renderProgress(v) {
   const bars = wk.map((d) => {
     const r = S.P.days[d] || {}; const x = r.xp || 0;
     const [y, m, dd] = d.split('-').map(Number); const wd = dn[new Date(y, m - 1, dd).getDay()];
-    return `<div class="col"><span class="v">${x || (r.frozen ? '❄️' : '')}</span><div class="b ${r.frozen && !x ? 'frozen' : (x >= goal ? 'met' : '')}" style="height:${r.frozen && !x ? 8 : (x / max) * 100}%"></div><span class="d ${d === today() ? 'today' : ''}">${wd}</span></div>`;
+    return `<div class="col"><span class="v">${x || (r.frozen ? Look.icon('snow') : '')}</span><div class="b ${r.frozen && !x ? 'frozen' : (x >= goal ? 'met' : '')}" style="height:${r.frozen && !x ? 8 : (x / max) * 100}%"></div><span class="d ${d === today() ? 'today' : ''}">${wd}</span></div>`;
   }).join('');
   const trend = pw.xp ? Math.round(((w.xp - pw.xp) / pw.xp) * 100) : null;
   const skills = ['reading', 'writing', 'listening', 'speaking'].map((k) => {
     const [c, n] = w.skills[k] || [0, 0];
-    return `<div class="skillrow"><span>${{ reading: '📖', writing: '✍️', listening: '🎧', speaking: '🗣' }[k]} ${k[0].toUpperCase() + k.slice(1)}</span><div class="bar dark"><i style="width:${n ? (c / n) * 100 : 0}%"></i></div><span class="small muted">${n ? Math.round((c / n) * 100) + '% · ' + n : '—'}</span></div>`;
+    return `<div class="skillrow"><span>${Look.icon({ reading: 'book', writing: 'pen', listening: 'headphones', speaking: 'speech' }[k])} ${k[0].toUpperCase() + k.slice(1)}</span><div class="bar dark"><i style="width:${n ? (c / n) * 100 : 0}%"></i></div><span class="small muted">${n ? Math.round((c / n) * 100) + '% · ' + n : '—'}</span></div>`;
   }).join('');
   v.innerHTML = `<h1>Progress</h1>
-    <div class="card"><div class="row"><div style="font-size:40px">⭐</div><div class="grow"><h3>Level ${lv.level}</h3><div class="bar dark purple"><i style="width:${(lv.into / lv.need) * 100}%"></i></div><div class="small muted">${lv.into} / ${lv.need} XP to level ${lv.level + 1} · ${lv.total} XP in total</div></div></div></div>
-    <div class="stat-grid"><div class="stat fire"><div class="v">🔥 ${st.streak}</div><div class="l">Day streak</div></div><div class="stat"><div class="v">🏆 ${bestStreak()}</div><div class="l">Best streak</div></div><div class="stat"><div class="v">❄️ ${S.P.freezes}</div><div class="l">Freezes</div></div></div>
+    <div class="card"><div class="row"><div class="lvl-star">${Look.icon('star')}</div><div class="grow"><h3>Level ${lv.level}</h3><div class="bar dark purple"><i style="width:${(lv.into / lv.need) * 100}%"></i></div><div class="small muted">${lv.into} / ${lv.need} XP to level ${lv.level + 1} · ${lv.total} XP in total</div></div></div></div>
+    <div class="stat-grid"><div class="stat fire"><div class="v">${Look.icon('flame')} ${st.streak}</div><div class="l">Day streak</div></div><div class="stat"><div class="v">${Look.icon('trophy')} ${bestStreak()}</div><div class="l">Best streak</div></div><div class="stat"><div class="v">${Look.icon('snow', 'ice-c')} ${S.P.freezes}</div><div class="l">Freezes</div></div></div>
     <div class="card"><h3>This week</h3>
       <div class="week"><div class="goal-line" style="bottom:${(goal / max) * 100 * 0.78 + 22}%"></div>${bars}</div>
-      <p class="small muted">Orange = daily goal met · purple = some practice · blue = streak freeze used</p>
+      <p class="small muted">Red = daily goal met · gold = some practice · blue = streak freeze used</p>
       <div class="stat-grid"><div class="stat xp"><div class="v">${w.xp}</div><div class="l">XP</div></div><div class="stat"><div class="v">${w.met}/7</div><div class="l">Goal days</div></div><div class="stat ok"><div class="v">${w.total ? Math.round((w.correct / w.total) * 100) + '%' : '—'}</div><div class="l">Accuracy</div></div></div>
       <div class="row"><div class="grow">Lessons completed</div><b>${w.lessons}</b></div>
       <div class="row"><div class="grow">Review sessions</div><b>${w.reviews}</b></div>
@@ -674,20 +692,22 @@ function renderSettings(v) {
   const vs = Speech.langVoices(locale); const cur = Speech.voice(locale);
   const packs = S.packs.slice().sort((a, b) => a.language.target.localeCompare(b.language.target) || a.unit.order - b.unit.order);
   v.innerHTML = `<h1>Settings</h1>
-    <div class="card"><h3>📚 Lesson packs</h3>
-      ${packs.length ? `<ul class="list">${packs.map((p) => `<li class="row"><span>${(LANGS[p.language.target] || {}).flag || '🌐'}</span><div class="grow"><b>${esc(p.unit.title)}</b><div class="small muted">Section ${esc(p.source.section)} · version ${p.packVersion || 1} · ${p.lessons.length} lessons</div></div><button class="btn small ghost" data-del="${esc(p.packId)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">No packs yet.</p>'}
+    <div class="card"><h3>${Look.icon('book')} Lesson packs</h3>
+      ${packs.length ? `<ul class="list">${packs.map((p) => `<li class="row"><span class="lang-code">${esc(p.language.target.toUpperCase())}</span><div class="grow"><b>${esc(p.unit.title)}</b><div class="small muted">Section ${esc(p.source.section)} · version ${p.packVersion || 1} · ${p.lessons.length} lessons</div></div><button class="btn small ghost" data-del="${esc(p.packId)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">No packs yet.</p>'}
       <button class="btn block" id="impBtn">Import lesson pack</button>
       <p class="small muted">Importing a newer version of a pack keeps your progress.</p></div>
-    <div class="card"><h3>🎯 Daily goal</h3><div class="seg">${[10, 20, 30, 50].map((g) => `<button data-goal="${g}" class="${S.P.settings.dailyGoal === g ? 'on' : ''}">${g} XP</button>`).join('')}</div>
+    <div class="card"><h3>${Look.icon('target')} Daily goal</h3><div class="seg">${[10, 20, 30, 50].map((g) => `<button data-goal="${g}" class="${S.P.settings.dailyGoal === g ? 'on' : ''}">${g} XP</button>`).join('')}</div>
       <p class="small muted">About ${Math.round(S.P.settings.dailyGoal / 30)}–${Math.ceil(S.P.settings.dailyGoal / 20)} lesson(s) a day. Your streak grows on any day you finish a lesson or review.</p></div>
-    <div class="card"><h3>🔊 Speech</h3>
+    <div class="card"><h3>${Look.icon('moon')} Appearance</h3><div class="seg">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-theme-set="${k}" class="${Look.Theme.get() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="small muted">Automatic follows your device's light or dark setting. This choice is kept separately on each device.</p></div>
+    <div class="card"><h3>${Look.icon('speaker')} Speech</h3>
       <div class="set-row"><span class="lbl">${esc(langName())} voice</span>${vs.length ? `<select id="voiceSel">${vs.map((x) => `<option value="${esc(x.voiceURI)}" ${cur && cur.voiceURI === x.voiceURI ? 'selected' : ''}>${esc(x.name)} (${esc(x.lang)})</option>`).join('')}</select>` : `<span class="accent-warn small">No ${esc(langName())} voice found</span>`}</div>
       <div class="set-row"><span class="lbl">Speaking speed</span><div class="seg">${[[0.8, 'Slower'], [0.95, 'Normal'], [1.1, 'Faster']].map(([r, l]) => `<button data-rate="${r}" class="${S.P.settings.rate === r ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-      <div class="set-row"><span class="lbl">Test</span><button class="btn small ghost" id="tVoice">🔊 Play</button><button class="btn small ghost" id="tMic">🎤 Microphone</button></div>
+      <div class="set-row"><span class="lbl">Test</span><button class="btn small ghost" id="tVoice">${Look.icon('speaker')} Play</button><button class="btn small ghost" id="tMic">${Look.icon('mic')} Microphone</button></div>
       <div class="set-row"><span class="lbl">Sound effects</span><div class="seg"><button data-snd="1" class="${S.P.settings.sound ? 'on' : ''}">On</button><button data-snd="0" class="${S.P.settings.sound ? '' : 'on'}">Off</button></div></div>
       <p class="small muted">${vs.length ? '' : 'Add a voice: on Android, Settings → General management → Text-to-speech → Google → install Spanish. On Windows, Settings → Time & language → Speech → Add voices → Spanish (Spain). '}Speech recognition (speaking exercises) needs an internet connection. Offline, speaking exercises switch to "say it aloud and check yourself".</p></div>
     ${window.Sync ? Sync.cardHtml() : ''}
-    <div class="card"><h3>💾 Backup &amp; move to another device</h3>
+    <div class="card"><h3>${Look.icon('save')} Backup &amp; move to another device</h3>
       <p class="small muted">The backup file holds your progress and lesson packs. Restore it on your other device to bring it up to date: progress from both devices is combined, nothing is lost.</p>
       <div class="row wrap"><button class="btn" id="bkBtn">Save backup file</button>${navigator.canShare ? '<button class="btn ghost" id="shBtn">Share backup…</button>' : ''}<button class="btn ghost" id="rsBtn">Restore from backup</button></div>
       <p class="small muted">Last saved: ${S.P.lastBackup ? new Date(S.P.lastBackup).toLocaleString() : 'never'}</p></div>
@@ -701,6 +721,7 @@ function renderSettings(v) {
     if (!ok) return;
     await DB.delPack(b.dataset.del); S.packs = S.packs.filter((p) => p.packId !== b.dataset.del); buildIndex(); render();
   });
+  $$('[data-theme-set]', v).forEach((b) => b.onclick = () => { Look.Theme.set(b.dataset.themeSet); render(); });
   $$('[data-goal]', v).forEach((b) => b.onclick = () => { S.P.settings.dailyGoal = +b.dataset.goal; save(); render(); });
   $$('[data-rate]', v).forEach((b) => b.onclick = () => { S.P.settings.rate = +b.dataset.rate; save(); render(); Speech.say(sampleSentence()); });
   $$('[data-snd]', v).forEach((b) => b.onclick = () => { S.P.settings.sound = b.dataset.snd === '1'; save(); render(); beep(true); });
@@ -917,7 +938,7 @@ function renderExercise(ex, body, foot) {
   if (cb) cb.onclick = () => { if (!cb.disabled && check) api.done(check()); };
   const sb = $('#skipBtn');
   if (sb) sb.onclick = () => showFeedback(ex, { skipped: true });
-  if (ex.hint) body.insertAdjacentHTML('beforeend', `<details class="hint"><summary class="linkbtn">💡 Hint</summary><p>${esc(ex.hint)}</p></details>`);
+  if (ex.hint) body.insertAdjacentHTML('beforeend', `<details class="hint"><summary class="linkbtn">${Look.icon('bulb')} Hint</summary><p>${esc(ex.hint)}</p></details>`);
   if (isListen && ex.audioText) setTimeout(() => Speech.say(ex.audioText), 350);
   const first = $('input.text-in, input.blank-in, textarea.text-in', body);
   if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
@@ -967,7 +988,7 @@ RENDER.read_choose = (ex, area, api) => {
   return () => choiceResult(ex, get(), area);
 };
 function listenButtons(text) {
-  return `<div class="listen-row"><button class="speak big" data-say="${esc(text)}" aria-label="Play">🔊</button><button class="speak slow" data-say="${esc(text)}" data-slow="1" aria-label="Play slowly">🐢</button></div>`;
+  return `<div class="listen-row"><button class="speak big" data-say="${esc(text)}" aria-label="Play">${Look.icon('speaker')}</button><button class="speak slow" data-say="${esc(text)}" data-slow="1" aria-label="Play slowly">${Look.icon('speaker')}<small>slow</small></button></div>`;
 }
 RENDER.listen_choose = (ex, area, api) => {
   area.innerHTML = `${listenButtons(ex.audioText)}${ex.prompt ? `<div class="ex-prompt"><span class="t">${esc(ex.prompt)}</span></div>` : ''}${optionsHtml(ex.options)}`;
@@ -1090,7 +1111,7 @@ function speakUI(ex, area, api, judge) {
   area.innerHTML = `
     ${ex.type === 'speak_answer' ? `${ex.audioText ? listenButtons(ex.audioText) : ''}<div class="ex-prompt"><span class="t">${esc(ex.prompt)}</span></div>` : `<div class="ex-prompt">${speakBtn(ex.prompt)}<span class="t">${esc(ex.prompt)}</span></div>`}
     ${ex.translation ? `<details class="ex-trans"><summary class="linkbtn">Show English</summary>${esc(ex.translation)}</details>` : ''}
-    ${online ? `<button class="mic" id="mic" aria-label="Speak">🎤</button><div class="heard" id="heard">Tap the microphone and speak</div>`
+    ${online ? `<button class="mic" id="mic" aria-label="Speak">${Look.icon('mic')}</button><div class="heard" id="heard">Tap the microphone and speak</div>`
     : `<div class="card"><b>${navigator.onLine ? 'Speech recognition is not available in this browser.' : 'You are offline.'}</b><p class="small">Say your answer aloud, then tap “Show answer” and check yourself honestly.</p><button class="btn block" id="selfBtn">Show answer</button></div>`}`;
   if (ex.type === 'speak_answer' && ex.audioText) setTimeout(() => Speech.say(ex.audioText), 350);
   let attempts = 0;
@@ -1195,11 +1216,11 @@ function showFeedback(ex, r) {
   }
   if (r.models && r.models.length > 1 && !r.skipped) bodyH += `<div class="small">Also: ${r.models.slice(1).map(esc).join(' · ')}</div>`;
   if (r.note && !r.skipped) bodyH += `<div class="small">${esc(r.note)}</div>`;
-  if (ex.explain && !r.skipped) bodyH += `<div class="small" style="margin-top:4px">💡 ${esc(ex.explain)}</div>`;
-  if (r.transcript && !r.ok && !r.skipped) bodyH += `<div class="small" style="margin-top:4px">🎧 ${esc(r.transcript)}</div>`;
-  if (ex.ref) bodyH += `<div class="small muted" style="margin-top:4px">📘 ${esc(ex.ref)}</div>`;
+  if (ex.explain && !r.skipped) bodyH += `<div class="small" style="margin-top:4px">${Look.icon('bulb')} ${esc(ex.explain)}</div>`;
+  if (r.transcript && !r.ok && !r.skipped) bodyH += `<div class="small" style="margin-top:4px">${Look.icon('headphones')} ${esc(r.transcript)}</div>`;
+  if (ex.ref) bodyH += `<div class="small muted" style="margin-top:4px">${Look.icon('book')} ${esc(ex.ref)}</div>`;
   fb.className = 'feedback ' + cls;
-  fb.innerHTML = `<div class="fb-title">${r.skipped ? '⏭' : r.ok ? '✅' : '❌'} ${esc(title)}</div><div class="fb-body">${bodyH}</div><button class="btn" id="contBtn2">Continue</button>`;
+  fb.innerHTML = `<div class="fb-title">${Look.icon(r.skipped ? 'skip' : r.ok ? 'check' : 'cross', 'fb-ic')} ${esc(title)}</div><div class="fb-body">${bodyH}</div><button class="btn" id="contBtn2">Continue</button>`;
   const foot = $('#exFoot'); foot.innerHTML = ''; foot.appendChild(fb);
   $$('#exArea button.opt, #exArea .tile, #exArea .mic').forEach((b) => { b.disabled = true; });
   if (r.skipped && /^listen_|^speak_/.test(ex.type)) SES.skipKind = ex.type.split('_')[0];
@@ -1234,16 +1255,27 @@ function finishSession() {
   const mins = Math.max(1, Math.round((Date.now() - SES.started) / 60000));
   const cheers = acc === 1 ? ['Perfect lesson!', '¡Perfecto!'] : acc >= 0.8 ? ['Great work!', '¡Muy bien!'] : ['Lesson complete!', '¡Bien hecho!'];
   const extra = [];
-  if (info.streakStarted) extra.push(`<div class="card"><div style="font-size:40px">🔥</div><h3>${info.streak}-day streak!</h3><p class="small muted">Come back tomorrow to keep it going.</p></div>`);
-  if (info.freezeEarned) extra.push(`<div class="card"><div style="font-size:34px">❄️</div><h3>You earned a streak freeze</h3><p class="small muted">It protects your streak automatically if you miss a day.</p></div>`);
-  if (info.levelUp) extra.push(`<div class="card"><div style="font-size:34px">⭐</div><h3>Level ${info.levelUp}!</h3></div>`);
-  if (info.goalReached) extra.push(`<div class="card"><div style="font-size:34px">🎯</div><h3>Daily goal reached!</h3></div>`);
-  $('#session').innerHTML = `<div class="s-inner"><div class="s-body done-screen"><div class="big">${acc === 1 ? '🏆' : '🎉'}</div><h1>${esc(pick(cheers))}</h1>
+  const st = streakInfo();
+  if (st.streak > 0 && st.today) {
+    const dl = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    const dots = weekDays().map((d) => {
+      const r = S.P.days[d] || {}; const [y, m, dd] = d.split('-').map(Number);
+      const c = d === today() ? 'today' : (r.xp ? 'on' : (r.frozen ? 'frozen' : ''));
+      return `<div class="wd">${dl[new Date(y, m - 1, dd).getDay()]}<i class="${c}">${c === 'frozen' ? Look.icon('snow') : ''}</i></div>`;
+    }).join('');
+    const head = info.streakStarted ? (info.streak === 1 ? 'Streak started!' : `${info.streak}-day streak kept!`) : `${st.streak}-day streak: safe today`;
+    const sub = info.goalReached ? 'Daily goal reached!' : (info.streakStarted ? 'Come back tomorrow to keep it going.' : `${(S.P.days[today()] || {}).xp || 0} XP today`);
+    extra.push(`<div class="card streak-card"><div class="row">${Look.icon('flame', 'big-flame')}<div class="grow"><b>${head}</b><div class="small muted">${sub}</div></div></div><div class="week-dots">${dots}</div></div>`);
+  } else if (info.goalReached) extra.push(`<div class="card row">${Look.icon('target', 'big-ic')}<b>Daily goal reached!</b></div>`);
+  if (info.freezeEarned) extra.push(`<div class="card row reward">${Look.icon('snow', 'big-ic ice')}<div class="grow"><b>You earned a streak freeze</b><div class="small muted">It protects your streak automatically if you miss a day.</div></div></div>`);
+  if (info.levelUp) extra.push(`<div class="card row reward">${Look.icon('star', 'big-ic sunfill')}<div class="grow"><b>Level ${info.levelUp}!</b><div class="small muted">Keep going, you're on a roll.</div></div></div>`);
+  $('#session').innerHTML = `<div class="s-inner"><div class="s-body done-screen">${Look.sol('cheer', 'hero')}<h1>${esc(pick(cheers))}</h1>
     <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : SES.mode === 'review' ? 'Review session' : 'Mistakes review'}</p>
-    <div class="stat-grid"><div class="stat xp"><div class="v">+${xp}</div><div class="l">XP</div></div><div class="stat ok"><div class="v">${Math.round(acc * 100)}%</div><div class="l">Accuracy</div></div><div class="stat fire"><div class="v">${mins}′</div><div class="l">Time</div></div></div>
+    <div class="stat-grid tiles"><div class="stat xp"><div class="l">XP</div><div class="v">+${xp}</div></div><div class="stat ok"><div class="l">Accuracy</div><div class="v">${Math.round(acc * 100)}%</div></div><div class="stat fire"><div class="l">Time</div><div class="v">${mins}′</div></div></div>
     ${extra.join('')}</div><div class="s-foot"><button class="btn" id="fin">Continue</button></div></div>`;
+  Look.confetti($('#session'), info.freezeEarned || info.levelUp ? 80 : 46);
   $('#fin').onclick = closeSession;
-  beep(true);
+  fanfare();
 }
 
 /* ---------------- start-up ---------------- */
@@ -1261,7 +1293,7 @@ async function boot() {
   const fr = applyFreezes();
   save();
   render();
-  if (fr && fr.used) toast(`❄️ ${fr.used} streak freeze${fr.used > 1 ? 's' : ''} used – your streak is safe!`, 4500);
+  if (fr && fr.used) toast(`${fr.used} streak freeze${fr.used > 1 ? 's' : ''} used – your streak is safe!`, 4500);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
       const reg = await navigator.serviceWorker.register('sw.js');

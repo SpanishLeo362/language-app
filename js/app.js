@@ -1,9 +1,10 @@
-/* Hablo – personal language app (version 1).
+/* Hablo – personal language app.
    Everything runs on the device. Lesson packs and progress are kept in this
-   device's IndexedDB; nothing is sent to any server. */
+   device's IndexedDB. Only when sync is switched on (js/sync.js) is progress,
+   never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR' },
@@ -131,6 +132,7 @@ let saveTimer = null;
 function save(now) {
   S.P.updatedAt = new Date().toISOString();
   clearTimeout(saveTimer);
+  if (window.Sync) Sync.soon();
   if (now) return DB.set('progress', S.P);
   saveTimer = setTimeout(() => DB.set('progress', S.P), 250);
 }
@@ -684,6 +686,7 @@ function renderSettings(v) {
       <div class="set-row"><span class="lbl">Test</span><button class="btn small ghost" id="tVoice">🔊 Play</button><button class="btn small ghost" id="tMic">🎤 Microphone</button></div>
       <div class="set-row"><span class="lbl">Sound effects</span><div class="seg"><button data-snd="1" class="${S.P.settings.sound ? 'on' : ''}">On</button><button data-snd="0" class="${S.P.settings.sound ? '' : 'on'}">Off</button></div></div>
       <p class="small muted">${vs.length ? '' : 'Add a voice: on Android, Settings → General management → Text-to-speech → Google → install Spanish. On Windows, Settings → Time & language → Speech → Add voices → Spanish (Spain). '}Speech recognition (speaking exercises) needs an internet connection. Offline, speaking exercises switch to "say it aloud and check yourself".</p></div>
+    ${window.Sync ? Sync.cardHtml() : ''}
     <div class="card"><h3>💾 Backup &amp; move to another device</h3>
       <p class="small muted">The backup file holds your progress and lesson packs. Restore it on your other device to bring it up to date: progress from both devices is combined, nothing is lost.</p>
       <div class="row wrap"><button class="btn" id="bkBtn">Save backup file</button>${navigator.canShare ? '<button class="btn ghost" id="shBtn">Share backup…</button>' : ''}<button class="btn ghost" id="rsBtn">Restore from backup</button></div>
@@ -708,6 +711,7 @@ function renderSettings(v) {
     try { const r = await Speech.listen(); toast('I heard: “' + r.text + '”', 4000); }
     catch (e) { toast(speechErrorText(e.code), 5000); }
   };
+  if (window.Sync) Sync.wire();
   $('#bkBtn').onclick = () => backup(false);
   const sh = $('#shBtn'); if (sh) sh.onclick = () => backup(true);
   $('#rsBtn').onclick = () => openFile();
@@ -833,6 +837,7 @@ let SES = null;
 function closeSession() {
   Speech.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel();
   $('#session').classList.add('hidden'); $('#session').innerHTML = ''; SES = null; render();
+  if (window.Sync) Sync.soon(1500);
 }
 async function confirmQuit() {
   if (!SES || SES.finished || SES.pos === 0) return closeSession();
@@ -1249,6 +1254,10 @@ async function boot() {
   S.packs = (await DB.allPacks()) || [];
   buildIndex();
   Speech.init();
+  render();
+  // With sync on, fetch the other device's progress first, so a day studied
+  // there is not mistaken for a missed day (and a streak freeze wasted).
+  if (window.Sync && Sync.enabled()) { Sync.init(); await Sync.ready(6000); }
   const fr = applyFreezes();
   save();
   render();
@@ -1267,7 +1276,10 @@ async function boot() {
   // A new day while the app stays open: refresh the header.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') save(true);
-    else if (!SES) { applyFreezes(); render(); }
+    else if (!SES) {
+      if (window.Sync && Sync.active()) Sync.now().then(() => { if (!SES) { applyFreezes(); render(); } });
+      else { applyFreezes(); render(); }
+    }
   });
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.installEvt = e; if (!SES) render(); });

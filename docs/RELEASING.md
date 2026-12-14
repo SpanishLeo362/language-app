@@ -15,5 +15,9 @@ https://spanishleo362.github.io/language-app/
 - Change the IndexedDB name (`hablo`), the pack format version, or item ids without a migration: his progress lives on his devices.
 - Push straight to `main`.
 
-## Progress and backups
-Progress is stored per device (IndexedDB `hablo`). Backup → file → Restore on the other device merges progress (manual PC↔phone sync). Automatic sync is planned for v2.
+## Progress, sync and backups
+Progress is stored per device (IndexedDB `hablo`). Since v1.1.0 it also syncs automatically between devices through Leonidas's own Firebase project: see `docs/SYNC.md`. Backup → file → Restore still works and merges progress (safety net).
+
+## Sync files
+- `js/sync.js`: sync logic and the Settings card. `js/sync-config.js`: the Firebase web-app settings (public by design, not a secret; `null` hides sync). `js/vendor/firebase.js`: Firebase SDK bundle, see `docs/SYNC.md` to rebuild it.
+- Any new file the app needs offline must be added to `SHELL` in `sw.js`.

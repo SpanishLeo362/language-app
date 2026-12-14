@@ -4,13 +4,13 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const LANGS = {
-  es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES' },
-  fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR' },
-  it: { name: 'Italian', flag: '🇮🇹', locale: 'it-IT' },
-  de: { name: 'German', flag: '🇩🇪', locale: 'de-DE' },
-  pt: { name: 'Portuguese', flag: '🇵🇹', locale: 'pt-PT' }
+  es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
+  fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
+  it: { name: 'Italian', flag: '🇮🇹', locale: 'it-IT', accents: 'à è é ì ò ù' },
+  de: { name: 'German', flag: '🇩🇪', locale: 'de-DE', accents: 'ä ö ü ß' },
+  pt: { name: 'Portuguese', flag: '🇵🇹', locale: 'pt-PT', accents: 'á â ã à ç é ê í ó ô õ ú' }
 };
 const SR_INTERVALS = [0, 1, 3, 7, 14, 30, 60, 120]; // days, by box
 const REVIEW_SIZE = 15;
@@ -934,6 +934,7 @@ function renderExercise(ex, body, foot) {
   const head = `<div class="ex-instr">${esc(ex.instruction || defaultInstr(kind))}</div>`;
   body.innerHTML = head + '<div id="exArea"></div>';
   check = RENDER[kind](ex, $('#exArea'), api);
+  addAccentBar($('#exArea'));
   const cb = $('#checkBtn');
   if (cb) cb.onclick = () => { if (!cb.disabled && check) api.done(check()); };
   const sb = $('#skipBtn');
@@ -942,6 +943,36 @@ function renderExercise(ex, body, foot) {
   if (isListen && ex.audioText) setTimeout(() => Speech.say(ex.audioText), 350);
   const first = $('input.text-in, input.blank-in, textarea.text-in', body);
   if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
+}
+/* Accent buttons (v1.2.1): a row of the course's special letters under any typed answer.
+   Clicking one puts the letter where the cursor is, in the box last used. */
+function addAccentBar(area) {
+  const boxes = $$('input.text-in, input.blank-in, textarea.text-in', area);
+  const L = LANGS[S.P.lang];
+  if (!boxes.length || !L || !L.accents) return;
+  let target = boxes[0], caps = false;
+  boxes.forEach((b) => b.addEventListener('focus', () => { target = b; }));
+  const chars = L.accents.split(' ');
+  const html = `<div class="accent-bar" id="accBar" role="group" aria-label="Accented letters">${chars.map((c) => `<button type="button" class="acc" data-c="${esc(c)}" tabindex="-1">${esc(c)}</button>`).join('')}<button type="button" class="acc caps" id="accCaps" tabindex="-1" aria-pressed="false" title="Capital letters">Aa</button></div>`;
+  const done = $('#wDone', area);
+  if (done) done.insertAdjacentHTML('beforebegin', html); else area.insertAdjacentHTML('beforeend', html);
+  const bar = $('#accBar', area);
+  /* Keep the cursor (and the phone keyboard) in the answer box while clicking. */
+  bar.addEventListener('mousedown', (e) => e.preventDefault());
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'accCaps') {
+      caps = !caps; b.classList.toggle('on', caps); b.setAttribute('aria-pressed', String(caps));
+      $$('.acc[data-c]', bar).forEach((x) => { x.textContent = caps ? x.dataset.c.toUpperCase() : x.dataset.c; });
+      return;
+    }
+    if (!target || target.disabled) return;
+    const ch = caps ? b.dataset.c.toUpperCase() : b.dataset.c;
+    const st = target.selectionStart ?? target.value.length, en = target.selectionEnd ?? st;
+    target.setRangeText(ch, st, en, 'end');
+    target.focus({ preventScroll: true });
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
 function defaultInstr(k) {
   return ({ choose: 'Choose the right answer.', match_pairs: 'Match the pairs.', fill_blank: 'Fill in the gap.', word_bank: 'Build the sentence.', translate: 'Translate.', listen_choose: 'Listen and choose.', listen_type: 'Type what you hear.', listen_fill: 'Listen and fill the gaps.', read_choose: 'Read and answer.', speak_repeat: 'Say this aloud.', speak_answer: 'Answer aloud.', write_free: 'Write your answer.' })[k];
@@ -1167,7 +1198,7 @@ RENDER.write_free = (ex, area, api) => {
   const wd = $('#wDone');
   t.addEventListener('input', () => { wd.disabled = t.value.trim().split(/\s+/).length < 3; });
   wd.onclick = () => {
-    t.disabled = true; wd.remove();
+    t.disabled = true; wd.remove(); const ab = $('#accBar'); if (ab) ab.remove();
     area.insertAdjacentHTML('beforeend', `<div class="card"><b>Check your writing:</b><div class="checklist">${(ex.checklist || []).map((c, i) => `<label><input type="checkbox" data-c="${i}"><span>${esc(c)}</span></label>`).join('')}</div>
       <b>Model answer:</b>${ex.modelAnswers.map((m) => `<div class="model">${esc(m)}</div>`).join('')}
       <p class="small muted">Tick each point your text gets right.</p>
@@ -1183,6 +1214,7 @@ RENDER.write_free = (ex, area, api) => {
 function showFeedback(ex, r) {
   if (!SES || SES.locked) return;
   SES.locked = true;
+  const accBar = $('#accBar'); if (accBar) accBar.remove();
   const key = ex.id + (ex._review ? '#r' : '');
   const first = !(key in SES.firstTry);
   if (!r.skipped) {

@@ -266,6 +266,18 @@ table.gt th { background: var(--brand-l); }
 }
 .text-in:focus { border-color: var(--ice); }
 textarea.text-in { min-height: 140px; resize: vertical; }
+/* Accent buttons under typed answers (v1.2.1) */
+.accent-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
+.acc {
+  min-width: 38px; height: 38px; padding: 0 8px; border: 2px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 10px; font-size: 18px; font-weight: 700; box-shadow: 0 3px 0 var(--line); cursor: pointer;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+.acc:hover { border-color: var(--ice); }
+.acc:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
+.acc.caps { font-size: 14px; color: var(--muted); }
+.acc.caps.on { background: var(--sun-l); border-color: var(--sun); color: var(--ink); box-shadow: 0 3px 0 var(--sun); }
+@media (pointer: coarse) { .accent-bar { gap: 5px; } .acc { min-width: 34px; height: 36px; font-size: 17px; padding: 0 6px; } }
 .blank-in {
   border: 0; border-bottom: 3px solid var(--brand); background: transparent; font-size: 18px;
   padding: 2px 4px; min-width: 70px; width: 7ch; outline: none; text-align: center; font-weight: 700;

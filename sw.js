@@ -1,7 +1,7 @@
 /* Hablo service worker: keeps the app itself available offline.
    Lesson packs and progress are NOT here; they live in the device's IndexedDB.
    Requests to Google (sign-in, sync) are not cached: they go straight to the network. */
-const VERSION = 'hablo-v1.2.0';
+const VERSION = 'hablo-v1.2.1';
 const SHELL = [
   './',
   './index.html',

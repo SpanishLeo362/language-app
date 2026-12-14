@@ -8,5 +8,6 @@ Leonidas's personal language-learning app (Duolingo-style). Personal use only. H
 - **Book content never enters this public repo.** Lesson packs, book text, per-section build scripts and backups stay in the Claude project's files and on his devices. Check every diff before committing.
 - **Lesson packs:** format `docs/FORMAT-NOTES.md` + `schema/lessonpack.schema.json`; how to make one `docs/MAKING-A-PACK.md`; tools `tools/packkit.py`, `tools/validate_pack.py`, pattern `tools/example_build.py`.
 - **Storage:** IndexedDB `hablo` per device; backup file format `hablo-backup`, restore merges progress. Don't break stored progress.
+- **Sync (v1.1.0):** progress only (never packs) syncs via his own Firebase project (Google sign-in + Firestore, free plan). Design and test notes: `docs/SYNC.md`.
 - **v1 rules in the app:** streak = any day with XP; freeze earned every 7-day streak (max 2, start 1); level n needs 100+50(n-1) XP; spaced-repetition boxes 0,1,3,7,14,30,60,120 days; lesson XP 10+2×exercises (+5 perfect); review 2 XP per correct +5.
-- **Planned:** v2 PC↔phone sync; French packs later. Add features only after he has used the app daily and asks.
+- **Planned:** graphics refresh (mock-ups first). Add features only after he has used the app daily and asks.

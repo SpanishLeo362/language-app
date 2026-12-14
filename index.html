@@ -3,23 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d9488">
+<meta name="theme-color" content="#fbf6ee">
 <meta name="description" content="Personal language practice from my own lesson packs.">
 <title>Hablo</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<script src="js/look.js"></script>
 </head>
 <body>
 <div id="app">
   <header class="topbar" id="topbar"></header>
   <main id="view" class="view"></main>
   <nav class="tabs" id="tabs">
-    <button data-tab="learn" class="tab"><span class="ti">🏠</span><span>Learn</span></button>
-    <button data-tab="review" class="tab"><span class="ti">🔁</span><span>Review</span></button>
-    <button data-tab="progress" class="tab"><span class="ti">📈</span><span>Progress</span></button>
-    <button data-tab="settings" class="tab"><span class="ti">⚙️</span><span>Settings</span></button>
+    <button data-tab="learn" class="tab"><span class="ti"></span><span>Learn</span></button>
+    <button data-tab="review" class="tab"><span class="ti"></span><span>Review</span></button>
+    <button data-tab="progress" class="tab"><span class="ti"></span><span>Progress</span></button>
+    <button data-tab="settings" class="tab"><span class="ti"></span><span>Settings</span></button>
   </nav>
 </div>
 <div id="session" class="session hidden"></div>

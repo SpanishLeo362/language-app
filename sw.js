@@ -1,7 +1,7 @@
 /* Hablo service worker: keeps the app itself available offline.
    Lesson packs and progress are NOT here; they live in the device's IndexedDB.
    Requests to Google (sign-in, sync) are not cached: they go straight to the network. */
-const VERSION = 'hablo-v1.2.1';
+const VERSION = 'hablo-v1.2.2';
 const SHELL = [
   './',
   './index.html',
@@ -20,7 +20,9 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)));
+  /* cache: 'reload' fetches every file fresh from the site. Without it the browser could
+     hand back its own short-term copy of the previous version (this kept 1.2.1 from arriving). */
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {

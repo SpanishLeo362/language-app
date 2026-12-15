@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -292,7 +292,7 @@ function knownCount() { return Object.keys(S.P.cards).filter((id) => S.idx.items
    days (okDay = the day of the first right answer). A wrong answer resets it. */
 const WEAK_MISSES = 3;
 const FIX_SIZE = 12;
-function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : m.kind === 'say' ? (window.Speak && Speak.known(m.id)) : m.kind === 'hear' ? (window.Listen && Listen.known(m.id)) : (m.kind === 'gram' || m.kind === 'verb') ? (window.Coach && Coach.known(m)) : S.idx.items[m.id]); }
+function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : m.kind === 'say' ? (window.Speak && Speak.known(m.id)) : m.kind === 'hear' ? (window.Listen && Listen.known(m.id)) : (m.kind === 'gram' || m.kind === 'verb') ? (window.Coach && Coach.known(m)) : m.kind === 'utq' ? (window.Tests && Tests.known(m.id)) : S.idx.items[m.id]); }
 function mistakesWaiting() { const t = today(); return mistakesList().filter((m) => m.okDay !== t); }
 const misses = (m) => m.misses || 1;
 const isWeak = (m) => misses(m) >= WEAK_MISSES;
@@ -329,6 +329,7 @@ function mistakeExercise(m) {
   if (m.kind === 'say') return Speak.mistakeEx(m);
   if (m.kind === 'hear') return Listen.mistakeEx(m);
   if (m.kind === 'gram' || m.kind === 'verb') return Coach.mistakeEx(m);
+  if (m.kind === 'utq') return Tests.mistakeEx(m);
   const key = (m.kind === 'ex' ? 'ex:' : 'item:') + m.id;
   let ex = null;
   if (m.kind === 'item') {
@@ -349,6 +350,7 @@ function mistakeView(m) {
   if (m.kind === 'say') return Speak.view(m);
   if (m.kind === 'hear') return Listen.view(m);
   if (m.kind === 'gram' || m.kind === 'verb') return Coach.view(m);
+  if (m.kind === 'utq') return Tests.view(m);
   if (m.kind === 'item') {
     const it = S.idx.items[m.id];
     if (it.cat === 'grammar') return { label: 'Grammar', q: it.title, a: it.explanation, unit: unitOf(it.packId) };
@@ -630,15 +632,16 @@ function renderLearn(v) {
     ${window.Speak ? Speak.buttonHtml() : ''}
     ${window.Listen ? Listen.buttonHtml() : ''}
     ${window.Stories ? Stories.buttonHtml() : ''}
-    ${window.Coach ? Coach.buttonHtml() : ''}`;
+    ${window.Coach ? Coach.buttonHtml() : ''}
+    ${window.Tests ? Tests.buttonHtml() : ''}`;
   const offs = [4, 20, 34, 20, 4, 12, 26, 12];
   for (const p of S.idx.packs) {
     const ls = p.lessons.slice().sort((a, b) => a.order - b.order);
     const done = ls.filter((L) => S.P.lessonsDone[L.id]).length;
     html += `<section class="unit-card">${Look.unitArt(p.unit)}<div class="body"><div class="kicker">Unit ${p.unit.order} · Section ${esc(p.source.section)}</div>
-      <h2>${esc(p.unit.title)}</h2><div class="sub">${esc(p.unit.titleEn)}</div>
+      <h2>${esc(p.unit.title)}${window.Tests ? Tests.badge(p) : ''}</h2><div class="sub">${esc(p.unit.titleEn)}</div>
       <div class="row"><div class="bar fire grow"><i style="width:${(done / ls.length) * 100}%"></i></div><b>${done}/${ls.length}</b></div>
-      <div class="row wrap"><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="guide">${Look.icon('book')} Guide &amp; grammar</button><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="words">${Look.icon('cards')} Words</button>${window.Stories ? Stories.unitBtn(p) : ''}</div></div></section>
+      <div class="row wrap"><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="guide">${Look.icon('book')} Guide &amp; grammar</button><button class="btn small ghost" data-unit="${esc(p.packId)}" data-what="words">${Look.icon('cards')} Words</button>${window.Stories ? Stories.unitBtn(p) : ''}${window.Tests ? Tests.unitBtn(p) : ''}</div></div></section>
       <div class="path">`;
     ls.forEach((L, i) => {
       const d = S.P.lessonsDone[L.id];
@@ -656,6 +659,7 @@ function renderLearn(v) {
   if (window.Listen) Listen.wire(v);
   if (window.Stories) Stories.wire(v);
   if (window.Coach) Coach.wire(v);
+  if (window.Tests) Tests.wire(v);
   $$('[data-lesson]', v).forEach((b) => b.onclick = () => lessonSheet(b.dataset.lesson));
   $$('[data-unit]', v).forEach((b) => b.onclick = () => b.dataset.what === 'guide' ? unitGuide(b.dataset.unit) : unitWords(b.dataset.unit));
   if (window.Plan) Plan.wireHome(v);
@@ -735,6 +739,7 @@ function renderReview(v) {
     ${window.Listen ? Listen.cardHtml() : ''}
     ${window.Stories ? Stories.cardHtml() : ''}
     ${window.Coach ? Coach.cardHtml() : ''}
+    ${window.Tests ? Tests.cardHtml() : ''}
     <div class="card"><h3>${Look.icon('chart')} Your memory</h3>
       <div class="row"><div class="grow">Learning</div><b>${learning}</b></div>
       <div class="row"><div class="grow">Known well (reviewed 3+ times correctly)</div><b>${knownCount()}</b></div></div>`;
@@ -745,6 +750,7 @@ function renderReview(v) {
   if (window.Listen) Listen.wire(v);
   if (window.Stories) Stories.wire(v);
   if (window.Coach) Coach.wire(v);
+  if (window.Tests) Tests.wire(v);
 }
 function mistakesNotebook(filter = 'all') {
   const t = today();
@@ -831,6 +837,7 @@ function renderSettings(v) {
       ${window.Listen ? Listen.packsHtml() : ''}
       ${window.Stories ? Stories.packsHtml() : ''}
       ${window.Coach ? Coach.packsHtml() : ''}
+      ${window.Tests ? Tests.packsHtml() : ''}
       <button class="btn block" id="impBtn">Import lesson pack</button>
       <p class="small muted">Importing a newer version of a pack keeps your progress. Listening files are imported the same way.</p></div>
     <div class="card"><h3>${Look.icon('target')} Daily goal</h3><div class="seg">${[10, 20, 30, 50].map((g) => `<button data-goal="${g}" class="${S.P.settings.dailyGoal === g ? 'on' : ''}">${g} XP</button>`).join('')}</div>
@@ -857,6 +864,7 @@ function renderSettings(v) {
   if (window.Listen) Listen.wireSettings(v);
   if (window.Stories) Stories.wireSettings(v);
   if (window.Coach) Coach.wireSettings(v);
+  if (window.Tests) Tests.wireSettings(v);
   $$('[data-del]', v).forEach((b) => b.onclick = async () => {
     const ok = await modal('Remove this pack?', '<p>The lessons disappear from this device. Your progress is kept, so importing the pack again brings everything back.</p>', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Remove', cls: 'danger', value: true }]);
     if (!ok) return;
@@ -915,6 +923,7 @@ $('#fileInput').addEventListener('change', async (e) => {
       else if (data.format === 'lh-listening') await Listen.importPack(data);
       else if (data.format === 'lh-stories') await Stories.importPack(data);
       else if (data.format === 'lh-grammar') await Coach.importPack(data);
+      else if (data.format === 'lh-tests') await Tests.importPack(data);
       else if (data.format === 'hablo-backup') await restoreBackup(data);
       else throw new Error('This file is not a lesson pack or a backup.');
     } catch (err) {
@@ -952,7 +961,7 @@ async function importPack(p) {
 }
 async function backup(share) {
   S.P.lastBackup = new Date().toISOString(); await save(true);
-  const data = { format: 'hablo-backup', version: 1, app: APP_VERSION, savedAt: S.P.lastBackup, device: navigator.userAgent.includes('Android') ? 'phone' : 'pc', progress: S.P, packs: S.packs, listening: S.listen || {}, stories: S.stories || {}, grammar: S.grammar || {} };
+  const data = { format: 'hablo-backup', version: 1, app: APP_VERSION, savedAt: S.P.lastBackup, device: navigator.userAgent.includes('Android') ? 'phone' : 'pc', progress: S.P, packs: S.packs, listening: S.listen || {}, stories: S.stories || {}, grammar: S.grammar || {}, tests: S.tests || {} };
   const name = `hablo-backup-${today()}-${data.device}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   if (share) {
@@ -997,6 +1006,7 @@ async function restoreBackup(data) {
   if (data.listening && window.Listen) await Listen.merge(data.listening);
   if (data.stories && window.Stories) await Stories.merge(data.stories);
   if (data.grammar && window.Coach) await Coach.merge(data.grammar);
+  if (data.tests && window.Tests) await Tests.merge(data.tests);
   if (data.progress) S.P = mergeProgress(S.P, data.progress);
   await save(true); buildIndex(); S.tab = 'learn'; render();
   toast('Backup restored and combined.', 3500);
@@ -1008,6 +1018,7 @@ function closeSession() {
   if (window.Speak) Speak.forget();
   if (window.Listen) Listen.stop();
   if (window.Stories) Stories.stop();
+  if (window.Tests) Tests.stop();
   Speech.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel();
   $('#session').classList.add('hidden'); $('#session').innerHTML = ''; SES = null; render();
   if (window.Sync) Sync.soon(1500);
@@ -1088,6 +1099,7 @@ function nextExercise() {
   if (window.Speak) Speak.forget();
   if (window.Listen) Listen.stop();
   if (window.Stories) Stories.stop();
+  if (window.Tests) Tests.stop();
   $('#toast').classList.add('hidden');
   if (SES.pos >= SES.queue.length) return finishSession();
   const ex = SES.queue[SES.pos];
@@ -1116,7 +1128,7 @@ function renderExercise(ex, body, foot) {
     ready(on) { const b = $('#checkBtn'); if (b) b.disabled = !on; },
     done(result) { showFeedback(ex, result); }
   };
-  foot.innerHTML = footHtml({ skip, noCheck: ['match_pairs', 'speak_repeat', 'speak_answer', 'speak_practice', 'write_free', 'listen_passage', 'listen_read', 'story_listen', 'story_read', 'story_end'].includes(kind) });
+  foot.innerHTML = footHtml({ skip, noCheck: ['match_pairs', 'speak_repeat', 'speak_answer', 'speak_practice', 'write_free', 'listen_passage', 'listen_read', 'story_listen', 'story_read', 'story_end'].includes(kind) || !!(RENDER[kind] && RENDER[kind].noCheck) });
   const head = `<div class="ex-instr">${esc(ex.instruction || defaultInstr(kind))}</div>`;
   body.innerHTML = head + '<div id="exArea"></div>';
   check = RENDER[kind](ex, $('#exArea'), api);
@@ -1414,10 +1426,11 @@ function showFeedback(ex, r) {
       if (window.Listen) Listen.graded(ex, r.ok);
       if (window.Stories) Stories.graded(ex, r.ok);
       if (window.Coach) Coach.graded(ex, r.ok);
+      if (window.Tests) Tests.graded(ex, r.ok);
       if (r.ok) r.fixed = noteRight(ex);
       else addMistake(ex);
       // a wrong answer comes back once at the end (before the closing screen of a listening session)
-      if (!r.ok && !SES.retried[key]) { SES.retried[key] = true; SES.queue.splice(SES.queue.length - (SES.keepLast ? 1 : 0), 0, ex); }
+      if (!r.ok && !SES.retried[key] && !SES.noRetry) { SES.retried[key] = true; SES.queue.splice(SES.queue.length - (SES.keepLast ? 1 : 0), 0, ex); }
       if (r.fixed === 'cleared') SES.cleared = (SES.cleared || 0) + 1;
     }
     // a right answer on the retry within the same session does not clear the mistake
@@ -1468,6 +1481,7 @@ function finishSession() {
   const graded = Object.values(SES.firstTry).filter((v) => v !== null);
   const acc = graded.length ? graded.filter(Boolean).length / graded.length : 1;
   let xp = 0;
+  if (SES.onFinish) SES.onFinish(acc); // grammar coach: the point's own card (1.8.0); unit tests (1.9.0)
   if (SES.mode === 'lesson') {
     const L = SES.lesson;
     xp = lessonXP(L) + (acc === 1 ? 5 : 0);
@@ -1477,7 +1491,6 @@ function finishSession() {
   } else {
     xp = graded.filter(Boolean).length * 2 + (graded.length >= 5 ? 5 : 0) + (SES.xpBonus || 0);
   }
-  if (SES.onFinish) SES.onFinish(acc); // grammar coach: the point's own card (1.8.0)
   const info = xp > 0 ? addXP(xp, { lesson: SES.mode === 'lesson', review: SES.mode !== 'lesson' }) : { streak: streakInfo().streak };
   save(true);
   const mins = Math.max(1, Math.round((Date.now() - SES.started) / 60000));
@@ -1505,6 +1518,7 @@ function finishSession() {
     ${extra.join('')}</div><div class="s-foot"><button class="btn" id="fin">Continue</button></div></div>`;
   Look.confetti($('#session'), info.freezeEarned || info.levelUp ? 80 : 46);
   $('#fin').onclick = closeSession;
+  if (SES.afterFinish) SES.afterFinish();
   fanfare();
 }
 

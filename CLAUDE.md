@@ -14,4 +14,5 @@ Leonidas's personal language-learning app (Duolingo-style). Personal use only. H
 - **Mistakes notebook + mixed reviews (v1.4.0):** see `docs/MISTAKES.md`.
 - **Speaking practice (v1.5.0):** `js/speak.js`, see `docs/SPEAKING.md`.
 - **Listening and dictation (v1.6.0):** `js/listen.js`, see `docs/LISTENING.md`. Material = one listening file per language (`lh-listening`, book transcripts read by the device voice), kept in the project files like packs, never in this repo.
+- **Short stories (v1.7.0):** `js/stories.js`, see `docs/STORIES.md`. Material = one stories file per language (`lh-stories`, original graded stories written by Claude, 3 per unit), kept in the project files like packs, never in this repo.
 - **Catch-up plan + reminders (v1.3.0):** finish dates per course and today's target on the Learn tab; phone reminders by Web Push sent by a GitHub Actions job (every 15 min) reading `users/{uid}/remind/*` in Firestore with the `FIREBASE_SERVICE_ACCOUNT` secret. Design, setup and test notes: `docs/REMINDERS.md`.

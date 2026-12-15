@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.3.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -109,7 +109,7 @@ function freshProgress() {
   return {
     version: 1,
     lang: 'es',
-    settings: { dailyGoal: 30, rate: 0.95, voices: {}, sound: true },
+    settings: { dailyGoal: 30, rate: 0.95, voices: {}, sound: true, plan: { week: 7 }, remind: { morning: '15:00', evening: '18:30' } },
     days: {},
     freezes: 1,
     freezeCheckedUntil: null,
@@ -133,6 +133,7 @@ function save(now) {
   S.P.updatedAt = new Date().toISOString();
   clearTimeout(saveTimer);
   if (window.Sync) Sync.soon();
+  if (window.Plan) Plan.soon();
   if (now) return DB.set('progress', S.P);
   saveTimer = setTimeout(() => DB.set('progress', S.P), 250);
 }
@@ -536,6 +537,7 @@ function renderLearn(v) {
       <div class="grow"><h3>${esc(hello)}</h3><div class="small muted">${esc(msg)}</div>
       <div class="bar" title="${r.xp} / ${goal} XP today"><i style="width:${clamp(r.xp / goal, 0, 1) * 100}%"></i></div></div>
     </div>
+    ${window.Plan ? Plan.homeHtml() : ''}
     <div class="quick">
       <button class="btn ${nl ? '' : 'ghost'}" id="contBtn">${Look.icon('play')} ${nl ? 'Continue' : 'All done!'}</button>
       <button class="btn purple" id="revBtn">${Look.icon('review')} Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
@@ -564,6 +566,7 @@ function renderLearn(v) {
   if (mis) $('#misBtn').onclick = () => startMistakes();
   $$('[data-lesson]', v).forEach((b) => b.onclick = () => lessonSheet(b.dataset.lesson));
   $$('[data-unit]', v).forEach((b) => b.onclick = () => b.dataset.what === 'guide' ? unitGuide(b.dataset.unit) : unitWords(b.dataset.unit));
+  if (window.Plan) Plan.wireHome(v);
   wireBanners();
 }
 function wireBanners() {
@@ -698,6 +701,8 @@ function renderSettings(v) {
       <p class="small muted">Importing a newer version of a pack keeps your progress.</p></div>
     <div class="card"><h3>${Look.icon('target')} Daily goal</h3><div class="seg">${[10, 20, 30, 50].map((g) => `<button data-goal="${g}" class="${S.P.settings.dailyGoal === g ? 'on' : ''}">${g} XP</button>`).join('')}</div>
       <p class="small muted">About ${Math.round(S.P.settings.dailyGoal / 30)}–${Math.ceil(S.P.settings.dailyGoal / 20)} lesson(s) a day. Your streak grows on any day you finish a lesson or review.</p></div>
+    ${window.Sync ? Sync.cardHtml() : ''}
+    ${window.Plan ? Plan.settingsHtml() : ''}
     <div class="card"><h3>${Look.icon('moon')} Appearance</h3><div class="seg">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) => `<button data-theme-set="${k}" class="${Look.Theme.get() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <p class="small muted">Automatic follows your device's light or dark setting. This choice is kept separately on each device.</p></div>
     <div class="card"><h3>${Look.icon('speaker')} Speech</h3>
@@ -706,7 +711,6 @@ function renderSettings(v) {
       <div class="set-row"><span class="lbl">Test</span><button class="btn small ghost" id="tVoice">${Look.icon('speaker')} Play</button><button class="btn small ghost" id="tMic">${Look.icon('mic')} Microphone</button></div>
       <div class="set-row"><span class="lbl">Sound effects</span><div class="seg"><button data-snd="1" class="${S.P.settings.sound ? 'on' : ''}">On</button><button data-snd="0" class="${S.P.settings.sound ? '' : 'on'}">Off</button></div></div>
       <p class="small muted">${vs.length ? '' : 'Add a voice: on Android, Settings → General management → Text-to-speech → Google → install Spanish. On Windows, Settings → Time & language → Speech → Add voices → Spanish (Spain). '}Speech recognition (speaking exercises) needs an internet connection. Offline, speaking exercises switch to "say it aloud and check yourself".</p></div>
-    ${window.Sync ? Sync.cardHtml() : ''}
     <div class="card"><h3>${Look.icon('save')} Backup &amp; move to another device</h3>
       <p class="small muted">The backup file holds your progress and lesson packs. Restore it on your other device to bring it up to date: progress from both devices is combined, nothing is lost.</p>
       <div class="row wrap"><button class="btn" id="bkBtn">Save backup file</button>${navigator.canShare ? '<button class="btn ghost" id="shBtn">Share backup…</button>' : ''}<button class="btn ghost" id="rsBtn">Restore from backup</button></div>
@@ -733,6 +737,7 @@ function renderSettings(v) {
     catch (e) { toast(speechErrorText(e.code), 5000); }
   };
   if (window.Sync) Sync.wire();
+  if (window.Plan) Plan.wireSettings(v);
   $('#bkBtn').onclick = () => backup(false);
   const sh = $('#shBtn'); if (sh) sh.onclick = () => backup(true);
   $('#rsBtn').onclick = () => openFile();
@@ -835,6 +840,7 @@ function mergeProgress(a, b) {
   for (const [id, l] of Object.entries(b.lessonsDone || {})) {
     const o = out.lessonsDone[id];
     out.lessonsDone[id] = o ? { bestAcc: Math.max(o.bestAcc, l.bestAcc), times: Math.max(o.times, l.times), last: (o.last > l.last ? o.last : l.last) } : l;
+    const f = o && [o.first, l.first].filter(Boolean).sort()[0]; if (f) out.lessonsDone[id].first = f;
   }
   Object.assign(out.mistakes, b.mistakes || {});
   out.freezes = Math.max(out.freezes, b.freezes || 0);
@@ -1279,6 +1285,7 @@ function finishSession() {
     xp = lessonXP(L) + (acc === 1 ? 5 : 0);
     const d = S.P.lessonsDone[L.id];
     S.P.lessonsDone[L.id] = { bestAcc: Math.max(d ? d.bestAcc : 0, acc), times: (d ? d.times : 0) + 1, last: today() };
+    const first = d ? d.first : today(); if (first) S.P.lessonsDone[L.id].first = first;
   } else {
     xp = graded.filter(Boolean).length * 2 + (graded.length >= 5 ? 5 : 0);
   }

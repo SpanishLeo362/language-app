@@ -1,0 +1,10 @@
+{
+  "name": "hablo-reminders",
+  "private": true,
+  "type": "module",
+  "description": "Sends Hablo's daily reminders (see send.mjs).",
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "web-push": "^3.6.7"
+  }
+}

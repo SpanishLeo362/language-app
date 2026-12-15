@@ -1,0 +1,40 @@
+# Hablo reminders (since 1.3.0): checks every 15 minutes whether the daily reminder or the
+# evening nudge is due and sends it. See tools/reminders/send.mjs and docs/REMINDERS.md.
+# GitHub may start scheduled runs late; the script allows for that.
+name: Reminders
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: reminders
+  cancel-in-progress: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/reminders
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/reminders/package-lock.json
+      - run: npm ci --no-audit --no-fund --silent
+        working-directory: tools/reminders
+      - run: node send.mjs
+        working-directory: tools/reminders
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      # GitHub pauses timed jobs in a repository with no activity for 60 days.
+      # Re-enabling the workflow once a day keeps it running.
+      - name: Keep the timer alive
+        if: github.event_name == 'schedule' && github.run_number % 96 == 0
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/reminders.yml/enable" --silent || true
+        env:
+          GH_TOKEN: ${{ github.token }}

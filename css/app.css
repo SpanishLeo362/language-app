@@ -437,3 +437,20 @@ input[type="date"], input[type="time"] { border: 2px solid var(--line); border-r
 .pchip.kind { background: var(--brand-l); color: var(--brand); }
 .speak-gap { display: inline-block; width: 38px; flex: none; }
 .fixed-note { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 700; }
+
+/* ---------- speaking practice (1.5.0) ---------- */
+.sp-step { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: var(--muted); margin-bottom: 8px; }
+.sp-dots { display: inline-flex; gap: 4px; }
+.sp-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line, #ddd); }
+.sp-dots i.on { background: var(--ok); }
+.sp-en .t { font-weight: 700; }
+.sp-target { font-size: 18px; line-height: 1.6; margin: 6px 0; }
+.sp-target .w.hit { color: var(--ok); font-weight: 700; }
+.sp-target .w.miss { color: var(--bad); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
+.sp-try { font-style: normal; color: var(--ink, inherit); }
+.feedback .sp-target { font-size: 17px; background: var(--card); border-radius: 10px; padding: 6px 10px; }
+.sp-rec { margin-top: 14px; text-transform: none; }
+.sp-rec.rec { border-color: var(--bad); color: var(--bad); animation: pulse2 1s infinite; }
+.sp-play { margin-top: 8px; gap: 8px; }
+.sp-play .btn { text-transform: none; }
+#spHint { display: block; margin: 4px auto 0; }

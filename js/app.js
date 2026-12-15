@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.4.0';
+const APP_VERSION = '1.5.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -289,7 +289,7 @@ function knownCount() { return Object.keys(S.P.cards).filter((id) => S.idx.items
    days (okDay = the day of the first right answer). A wrong answer resets it. */
 const WEAK_MISSES = 3;
 const FIX_SIZE = 12;
-function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : S.idx.items[m.id]); }
+function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : m.kind === 'say' ? (window.Speak && Speak.known(m.id)) : S.idx.items[m.id]); }
 function mistakesWaiting() { const t = today(); return mistakesList().filter((m) => m.okDay !== t); }
 const misses = (m) => m.misses || 1;
 const isWeak = (m) => misses(m) >= WEAK_MISSES;
@@ -323,6 +323,7 @@ function reshuffled(e) {
 }
 function wordDrillKinds() { return ['recall', 'meaning', 'pickes'].concat(Speech.canSpeak() ? ['listen'] : []); }
 function mistakeExercise(m) {
+  if (m.kind === 'say') return Speak.mistakeEx(m);
   const key = (m.kind === 'ex' ? 'ex:' : 'item:') + m.id;
   let ex = null;
   if (m.kind === 'item') {
@@ -340,6 +341,7 @@ function mistakeExercise(m) {
 /* What the notebook shows for one entry: question, right answer, text to speak. */
 function mistakeView(m) {
   const unitOf = (packId) => { const p = S.idx.packs.find((x) => x.packId === packId); return p ? p.unit.order : '?'; };
+  if (m.kind === 'say') return Speak.view(m);
   if (m.kind === 'item') {
     const it = S.idx.items[m.id];
     if (it.cat === 'grammar') return { label: 'Grammar', q: it.title, a: it.explanation, unit: unitOf(it.packId) };
@@ -617,7 +619,8 @@ function renderLearn(v) {
       <button class="btn ${nl ? '' : 'ghost'}" id="contBtn">${Look.icon('play')} ${nl ? 'Continue' : 'All done!'}</button>
       <button class="btn purple" id="revBtn">${Look.icon('review')} Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
     </div>
-    ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">${Look.icon('target')} Fix my mistakes <span class="tag">${mis} waiting</span></button>` : ''}`;
+    ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">${Look.icon('target')} Fix my mistakes <span class="tag">${mis} waiting</span></button>` : ''}
+    ${window.Speak ? Speak.buttonHtml() : ''}`;
   const offs = [4, 20, 34, 20, 4, 12, 26, 12];
   for (const p of S.idx.packs) {
     const ls = p.lessons.slice().sort((a, b) => a.order - b.order);
@@ -639,6 +642,7 @@ function renderLearn(v) {
   $('#contBtn').onclick = () => nl ? lessonSheet(nl) : toast('You have finished every lesson. Use Review to keep it fresh!');
   $('#revBtn').onclick = () => startReview();
   if (mis) $('#misBtn').onclick = () => startMistakes();
+  if (window.Speak) Speak.wire(v);
   $$('[data-lesson]', v).forEach((b) => b.onclick = () => lessonSheet(b.dataset.lesson));
   $$('[data-unit]', v).forEach((b) => b.onclick = () => b.dataset.what === 'guide' ? unitGuide(b.dataset.unit) : unitWords(b.dataset.unit));
   if (window.Plan) Plan.wireHome(v);
@@ -713,17 +717,19 @@ function renderReview(v) {
       <p class="small muted">About 5 minutes, ${FIX_SIZE} questions, most-missed first. A mistake leaves the notebook when you get it right on two different days.</p>
       <button class="btn fire block" id="mr" ${mis ? '' : 'disabled'}>${mis ? `Fix my mistakes (${mis} waiting)` : (all.length ? 'Come back tomorrow' : 'Nothing to fix')}</button>
       <button class="btn ghost block" id="nb" style="margin-top:8px" ${all.length ? '' : 'disabled'}>${Look.icon('book')} Open the notebook</button></div>
+    ${window.Speak ? Speak.cardHtml() : ''}
     <div class="card"><h3>${Look.icon('chart')} Your memory</h3>
       <div class="row"><div class="grow">Learning</div><b>${learning}</b></div>
       <div class="row"><div class="grow">Known well (reviewed 3+ times correctly)</div><b>${knownCount()}</b></div></div>`;
   $('#rv').onclick = () => startReview();
   $('#mr').onclick = () => startMistakes();
   $('#nb').onclick = () => mistakesNotebook();
+  if (window.Speak) Speak.wire(v);
 }
 function mistakesNotebook(filter = 'all') {
   const t = today();
   const all = mistakesList().sort((a, b) => mLast(b).localeCompare(mLast(a)) || mistakeOrder(a, b));
-  const inF = (m, f) => f === 'all' || (f === 'weak' ? isWeak(m) : (f === 'words' ? m.kind === 'item' : m.kind === 'ex'));
+  const inF = (m, f) => f === 'all' || (f === 'weak' ? isWeak(m) : (f === 'words' ? m.kind === 'item' : m.kind !== 'item'));
   const shown = all.filter((m) => inF(m, filter));
   const ago = (d) => { const n = daysBetween(d, t); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
   const rows = shown.map((m) => {
@@ -967,6 +973,7 @@ async function restoreBackup(data) {
 /* ---------------- sessions (lesson / review / mistakes) ---------------- */
 let SES = null;
 function closeSession() {
+  if (window.Speak) Speak.forget();
   Speech.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel();
   $('#session').classList.add('hidden'); $('#session').innerHTML = ''; SES = null; render();
   if (window.Sync) Sync.soon(1500);
@@ -1039,10 +1046,11 @@ function startMistakes() {
   SES = { mode: 'mistakes', queue, pos: 0, firstTry: {}, retried: {}, correct: 0, answered: 0, started: Date.now() };
   $('#session').classList.remove('hidden'); nextExercise();
 }
-function sessionTitle() { return SES.mode === 'lesson' ? SES.lesson.title : SES.mode === 'review' ? 'Review' : 'Fix my mistakes'; }
+function sessionTitle() { return SES.mode === 'lesson' ? SES.lesson.title : SES.mode === 'review' ? 'Review' : SES.mode === 'speak' ? 'Speaking practice' : 'Fix my mistakes'; }
 
 function nextExercise() {
   if (!SES) return;
+  if (window.Speak) Speak.forget();
   $('#toast').classList.add('hidden');
   if (SES.pos >= SES.queue.length) return finishSession();
   const ex = SES.queue[SES.pos];
@@ -1071,7 +1079,7 @@ function renderExercise(ex, body, foot) {
     ready(on) { const b = $('#checkBtn'); if (b) b.disabled = !on; },
     done(result) { showFeedback(ex, result); }
   };
-  foot.innerHTML = footHtml({ skip, noCheck: ['match_pairs', 'speak_repeat', 'speak_answer', 'write_free'].includes(kind) });
+  foot.innerHTML = footHtml({ skip, noCheck: ['match_pairs', 'speak_repeat', 'speak_answer', 'speak_practice', 'write_free'].includes(kind) });
   const head = `<div class="ex-instr">${esc(ex.instruction || defaultInstr(kind))}</div>`;
   body.innerHTML = head + '<div id="exArea"></div>';
   check = RENDER[kind](ex, $('#exArea'), api);
@@ -1116,7 +1124,7 @@ function addAccentBar(area) {
   });
 }
 function defaultInstr(k) {
-  return ({ choose: 'Choose the right answer.', match_pairs: 'Match the pairs.', fill_blank: 'Fill in the gap.', word_bank: 'Build the sentence.', translate: 'Translate.', listen_choose: 'Listen and choose.', listen_type: 'Type what you hear.', listen_fill: 'Listen and fill the gaps.', read_choose: 'Read and answer.', speak_repeat: 'Say this aloud.', speak_answer: 'Answer aloud.', write_free: 'Write your answer.' })[k];
+  return ({ choose: 'Choose the right answer.', match_pairs: 'Match the pairs.', fill_blank: 'Fill in the gap.', word_bank: 'Build the sentence.', translate: 'Translate.', listen_choose: 'Listen and choose.', listen_type: 'Type what you hear.', listen_fill: 'Listen and fill the gaps.', read_choose: 'Read and answer.', speak_repeat: 'Say this aloud.', speak_answer: 'Answer aloud.', speak_practice: 'Say it aloud.', write_free: 'Write your answer.' })[k];
 }
 /* Does a text look like target-language text from the pack? (for 🔊 buttons) */
 function looksTarget(ex, text) {
@@ -1365,6 +1373,7 @@ function showFeedback(ex, r) {
       recordSkill(ex.skill || 'reading', r.ok);
       const ids = ex._review ? [ex._review] : (ex.itemIds || []);
       ids.forEach((id) => srUpdate(id, r.ok, ex._fresh));
+      if (window.Speak) Speak.graded(ex, r.ok);
       if (r.ok) r.fixed = noteRight(ex);
       else addMistake(ex);
       if (!r.ok && !SES.retried[key]) { SES.retried[key] = true; SES.queue.push(ex); }
@@ -1382,6 +1391,7 @@ function showFeedback(ex, r) {
   else if (r.ok) {
     cls = 'ok'; title = pick(['¡Muy bien!', '¡Excelente!', '¡Perfecto!', 'Correct!', '¡Genial!']);
     if (r.accentWarn) bodyH += `<div class="accent-warn">Watch the accent: ${esc(r.correct)}</div>`;
+    if (r.html && ex.type === 'speak_practice') bodyH += `<div class="sp-target">${r.correct}</div>`;
   } else {
     cls = 'bad'; title = r.self ? 'Keep practising' : 'Not quite';
     if (!r.quiet) bodyH += `<div>Correct answer: <b>${r.html ? r.correct : esc(r.correct)}</b></div>`;
@@ -1447,7 +1457,7 @@ function finishSession() {
   if (info.freezeEarned) extra.push(`<div class="card row reward">${Look.icon('snow', 'big-ic ice')}<div class="grow"><b>You earned a streak freeze</b><div class="small muted">It protects your streak automatically if you miss a day.</div></div></div>`);
   if (info.levelUp) extra.push(`<div class="card row reward">${Look.icon('star', 'big-ic sunfill')}<div class="grow"><b>Level ${info.levelUp}!</b><div class="small muted">Keep going, you're on a roll.</div></div></div>`);
   $('#session').innerHTML = `<div class="s-inner"><div class="s-body done-screen">${Look.sol('cheer', 'hero')}<h1>${esc(pick(cheers))}</h1>
-    <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : SES.mode === 'review' ? 'Review session' : 'Fix my mistakes'}</p>
+    <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : SES.mode === 'review' ? 'Review session' : SES.mode === 'speak' ? 'Speaking practice' : 'Fix my mistakes'}</p>
     <div class="stat-grid tiles"><div class="stat xp"><div class="l">XP</div><div class="v">+${xp}</div></div><div class="stat ok"><div class="l">Accuracy</div><div class="v">${Math.round(acc * 100)}%</div></div><div class="stat fire"><div class="l">Time</div><div class="v">${mins}′</div></div></div>
     ${extra.join('')}</div><div class="s-foot"><button class="btn" id="fin">Continue</button></div></div>`;
   Look.confetti($('#session'), info.freezeEarned || info.levelUp ? 80 : 46);

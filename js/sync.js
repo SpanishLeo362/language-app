@@ -19,7 +19,7 @@
 
 const Sync = (() => {
   const CFG = window.HABLO_SYNC_CONFIG || null;
-  const SYNC_SETTINGS = ['dailyGoal', 'rate', 'sound']; // voices differ per device
+  const SYNC_SETTINGS = ['dailyGoal', 'rate', 'sound', 'plan', 'remind']; // voices differ per device
   const FIELDS = ['xp', 'lessons', 'reviews', 'correct', 'total'];
   const st = { phase: 'off', email: '', error: '' }; // off | loading | signedout | syncing | ok | error
   let fb = null, auth = null, db = null, user = null;
@@ -58,8 +58,10 @@ const Sync = (() => {
     }
     return any ? d : null;
   }
+  /* 'first' = the day a lesson was first finished (since 1.3.0); the earliest one wins. */
+  function keepFirst(o, a, b) { const f = [a.first, b.first].filter(Boolean).sort()[0]; if (f) o.first = f; return o; }
   const pickSettings = (s) => { const o = {}; SYNC_SETTINGS.forEach((k) => { o[k] = s[k]; }); return o; };
-  function snapOf(P) { return { days: clone(P.days), freezes: P.freezes, mistakes: clone(P.mistakes), settings: pickSettings(P.settings) }; }
+  function snapOf(P) { return { days: clone(P.days), freezes: P.freezes, mistakes: clone(P.mistakes), settings: clone(pickSettings(P.settings)) }; }
 
   /* Fold changes made on this device since the last sync into sy.own. */
   function recordLocalChanges(P, now) {
@@ -72,7 +74,7 @@ const Sync = (() => {
     for (const k of Object.keys(P.mistakes)) if (!snap.mistakes[k]) own.mistakeOps[k] = { t: now, v: P.mistakes[k] };
     for (const k of Object.keys(snap.mistakes)) if (!P.mistakes[k]) own.mistakeOps[k] = { t: now, v: null };
     const s = pickSettings(P.settings);
-    if (JSON.stringify(s) !== JSON.stringify(snap.settings)) own.settings = { t: now, v: s };
+    if (JSON.stringify(s) !== JSON.stringify(snap.settings)) own.settings = { t: now, v: clone(s) };
   }
 
   /* Combine all device documents into one progress. docs = [{base, own, cards, lessonsDone, freezeCheckedUntil}] */
@@ -94,7 +96,7 @@ const Sync = (() => {
     const lessonsDone = {};
     docs.forEach((x) => { for (const [id, l] of Object.entries(x.lessonsDone || {})) {
       const o = lessonsDone[id];
-      lessonsDone[id] = o ? { bestAcc: Math.max(o.bestAcc || 0, l.bestAcc || 0), times: Math.max(o.times || 0, l.times || 0), last: ((o.last || '') > (l.last || '') ? o.last : l.last) } : l;
+      lessonsDone[id] = o ? keepFirst({ bestAcc: Math.max(o.bestAcc || 0, l.bestAcc || 0), times: Math.max(o.times || 0, l.times || 0), last: ((o.last || '') > (l.last || '') ? o.last : l.last) }, o, l) : l;
     } });
     let fcu = null; docs.forEach((x) => { if (x.freezeCheckedUntil && (!fcu || x.freezeCheckedUntil > fcu)) fcu = x.freezeCheckedUntil; });
     return { days, freezes: Math.max(0, Math.min(maxFreezes, fz)), mistakes, settings, cards, lessonsDone, freezeCheckedUntil: fcu };
@@ -148,7 +150,7 @@ const Sync = (() => {
       const m = combine([myDoc(P)].concat(remote), typeof MAX_FREEZES === 'number' ? MAX_FREEZES : 2);
       P.days = m.days; P.freezes = m.freezes; P.mistakes = m.mistakes; P.cards = m.cards; P.lessonsDone = m.lessonsDone;
       if (m.freezeCheckedUntil) P.freezeCheckedUntil = m.freezeCheckedUntil;
-      if (m.settings) Object.assign(P.settings, m.settings.v);
+      if (m.settings) Object.assign(P.settings, clone(m.settings.v));
       P.sync.snap = snapOf(P);
       const changed = before !== JSON.stringify([P.days, P.freezes, P.cards, P.lessonsDone, P.mistakes, pickSettings(P.settings)]);
       const payloadObj = myDoc(P);
@@ -162,6 +164,7 @@ const Sync = (() => {
       P.sync.last = stamp;
       applying = true; try { await save(true); } finally { applying = false; }
       st.phase = 'ok'; refresh(changed);
+      if (window.Plan) Plan.synced();
       if (first && remote.length) toast('🔄 Synced: progress from your other device has been combined with this one.', 4500);
       return changed;
     } catch (e) {
@@ -265,8 +268,21 @@ const Sync = (() => {
     };
   }
 
+  /* ---------- reminders (js/plan.js): small documents under users/{uid}/remind ---------- */
+  async function remindWrite(id, data) {
+    if (!user || !db) throw new Error('not signed in');
+    await fb.setDoc(fb.doc(db, 'users', user.uid, 'remind', id), data, { merge: true });
+  }
+  async function remindRead() {
+    if (!user || !db) throw new Error('not signed in');
+    const out = {};
+    (await fb.getDocs(fb.collection(db, 'users', user.uid, 'remind'))).docs.forEach((d) => { out[d.id] = d.data(); });
+    return out;
+  }
+
   return {
-    init, now, soon, cardHtml, wire, enabled,
+    init, now, soon, cardHtml, wire, enabled, remindWrite, remindRead,
+    deviceId: () => (S.P.sync && S.P.sync.deviceId) || null,
     active: () => !!user,
     ready: (ms) => Promise.race([readyP, new Promise((r) => setTimeout(r, ms))]),
     _combine: combine, _recordLocalChanges: recordLocalChanges, _join: join,

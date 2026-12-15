@@ -21,3 +21,4 @@ Progress is stored per device (IndexedDB `hablo`). Since v1.1.0 it also syncs au
 ## Sync files
 - `js/sync.js`: sync logic and the Settings card. `js/sync-config.js`: the Firebase web-app settings (public by design, not a secret; `null` hides sync). `js/vendor/firebase.js`: Firebase SDK bundle, see `docs/SYNC.md` to rebuild it.
 - Any new file the app needs offline must be added to `SHELL` in `sw.js`.
+- Reminders: `js/plan.js`, `.github/workflows/reminders.yml`, `tools/reminders/` (see `docs/REMINDERS.md`). Keep `cache: 'reload'` in the `sw.js` install step.

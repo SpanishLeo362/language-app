@@ -339,7 +339,7 @@ const Tests = (() => {
   }
   function judgeSay(ex, alts) {
     const n = (s) => stripAcc(norm(s));
-    const mustOk = (a) => !ex.must.length || ex.must.some((m) => n(a).split(' ').join(' ').includes(n(m)));
+    const mustOk = (a) => !ex.must.length || ex.must.some((m) => n(a).includes(n(m.replace(/\*$/, ''))));
     if (ex._say === 'say') {
       const bestM = Math.max(...alts.map((a) => Math.max(...ex.modelAnswers.map((m) => wordMatch(a, m)))));
       const ok = bestM >= 0.7 && alts.some(mustOk);
@@ -354,9 +354,11 @@ const Tests = (() => {
 
   /* Automatic checks of an open answer: length, points covered, unit words, grammar. */
   function autoCheck(task, text) {
-    const n = stripAcc(norm(text)); const padded = ' ' + n + ' ';
-    const hasForm = (f) => { const x = stripAcc(norm(f)); return x && padded.includes(' ' + x + ' '); };
-    const hasKw = (k) => { const x = stripAcc(norm(k)); return x && (k.endsWith('*') ? padded.includes(' ' + x.replace(/\*$/, '')) : padded.includes(' ' + x + ' ')); };
+    // l'appartement -> l' appartement, so 'appartement' is found as a word
+    const prep = (s) => stripAcc(norm(s)).replace(/'/g, "' ").replace(/\s+/g, ' ').trim();
+    const padded = ' ' + prep(text) + ' ';
+    const hasForm = (f) => { const x = prep(f); return x && padded.includes(' ' + x + ' '); };
+    const hasKw = (k) => { const x = prep(k.replace(/\*$/, '')); return x && (k.endsWith('*') ? padded.includes(' ' + x) : padded.includes(' ' + x + ' ')); };
     const w = words(text);
     const points = (task.points || []).map((p) => ({ t: p.t, ok: (p.kw || []).some(hasKw) }));
     const used = (task.use || []).filter((u) => (u.forms || [u.es]).some(hasForm)).map((u) => u.es);

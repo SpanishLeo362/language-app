@@ -330,7 +330,8 @@ const Listen = (() => {
   function renderRead(ex, area) {
     const x = all().byId[ex._pid];
     update(x.id);
-    const rows = x.lines.map((l, i) => `<li class="ls-line" data-i="${i}"><button class="speak" data-li="${i}" aria-label="Play line">${Look.icon('speaker')}</button><div class="grow">${l.sp ? `<span class="ls-sp">${esc(l.sp)}</span> ` : ''}<span class="es">${esc(l.es)}</span>${l.en ? `<div class="small muted">${esc(l.en)}</div>` : ''}</div></li>`).join('');
+    // the speaker's name is shown when the speaker changes
+    const rows = x.lines.map((l, i) => `<li class="ls-line" data-i="${i}"><button class="speak" data-li="${i}" aria-label="Play line">${Look.icon('speaker')}</button><div class="grow">${l.sp && (i === 0 || x.lines[i - 1].sp !== l.sp) ? `<div class="ls-sp">${esc(l.sp)}</div>` : ''}<span class="es">${esc(l.es)}</span>${l.en ? `<div class="small muted">${esc(l.en)}</div>` : ''}</div></li>`).join('');
     area.innerHTML = `${head(x)}${playerHtml(x)}<ul class="list ls-read">${rows}</ul>
       ${x.note ? `<p class="small muted">${esc(x.note)}</p>` : ''}
       <p class="small muted">${Look.icon('book')} ${esc(x.source || '')}${x.ref ? ', ' + esc(x.ref.replace(/^[^,]*, /, '')) : ''}. Read by Hablo's voice from the book's transcript (hesitations left out).</p>

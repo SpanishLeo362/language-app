@@ -446,7 +446,7 @@ const Tests = (() => {
   function renderTalk(ex, area, api) {
     const task = ex._task;
     const online = navigator.onLine && Speech.canRecognize();
-    area.innerHTML = taskHead(Object.assign({ spoken: true }, task)) + `<p class="small muted">${Look.icon('bulb')} Take a minute to plan in your head (not on paper), then speak without stopping.${online ? ' The app writes down what it hears through the browser's speech service; no recording is kept.' : ''}</p>`;
+    area.innerHTML = taskHead(Object.assign({ spoken: true }, task)) + `<p class="small muted">${Look.icon('bulb')} Take a minute to plan in your head (not on paper), then speak without stopping.${online ? ' The app writes down what it hears through the browser’s speech service; no recording is kept.' : ''}</p>`;
     const selfPoints = () => {
       area.insertAdjacentHTML('beforeend', `<div class="card ut-checks"><b>Tick what you did</b><div class="checklist">${(task.points || []).map((p, i) => `<label><input type="checkbox" data-pt="${i}"><span>${esc(p.t)}</span></label>`).join('')}<label><input type="checkbox" data-pt="len"><span>I spoke for about ${task.secs || 60} seconds</span></label></div></div>`);
       const score = () => { const n = (task.points || []).length; const got = $$('[data-pt]', area).filter((c) => c.checked && c.dataset.pt !== 'len').length; const len = $('[data-pt="len"]', area).checked ? 1 : 0; return (len + 2 * (n ? got / n : 1)) / 3; };

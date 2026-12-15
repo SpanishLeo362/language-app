@@ -25,3 +25,6 @@ Change `language` (`fr`, `fr-FR`) and the id prefix (`fr:v:…`). The key `es` i
 
 ## XP
 `lesson.xp` = 10 + 2 × exercises (suggested; app may override).
+
+## Listening files
+A separate file per language (`format: 'lh-listening'`) holds the book transcripts for listening practice: see `docs/LISTENING.md`. Lesson packs are unchanged.

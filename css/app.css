@@ -454,3 +454,22 @@ input[type="date"], input[type="time"] { border: 2px solid var(--line); border-r
 .sp-play { margin-top: 8px; gap: 8px; }
 .sp-play .btn { text-transform: none; }
 #spHint { display: block; margin: 4px auto 0; }
+
+/* Listening practice (1.6.0) */
+.ls-head { margin-bottom: 6px; }
+.ls-head .kicker { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.ls-head h3 { margin: 2px 0 0; }
+.ls-player { margin: 4px 0 10px; }
+.ls-lines { display: flex; gap: 6px; align-items: center; justify-content: center; margin-top: -4px; }
+.ls-lines .btn { text-transform: none; }
+.ls-status { text-align: center; min-height: 1.3em; margin-top: 6px; }
+.ls-tip { margin: 10px 0 14px; }
+.small-row { margin: 0 0 12px; justify-content: flex-start; gap: 10px; }
+.ls-src { text-align: center; }
+.ls-read .ls-line { display: flex; gap: 10px; align-items: flex-start; padding: 8px 6px; border-radius: 10px; }
+.ls-read .ls-line.on { background: var(--sun-l, rgba(255, 196, 0, .18)); }
+.ls-read .es { font-weight: 600; }
+.ls-sp { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; }
+.sp-target .w.soft, .feedback .w.soft { color: #c77d0e; font-weight: 700; }
+.feedback .w.hit { color: var(--ok); font-weight: 700; }
+.feedback .w.miss { color: var(--bad); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }

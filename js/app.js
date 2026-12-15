@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -77,7 +77,8 @@ function formsOf(es) {
 const DB = {
   db: null,
   open() {
-    return new Promise((res, rej) => {
+    // One shared connection: js/listen.js may ask for it while the app is starting.
+    return DB._open || (DB._open = new Promise((res, rej) => {
       const r = indexedDB.open('hablo', 1);
       r.onupgradeneeded = () => {
         const db = r.result;
@@ -85,8 +86,8 @@ const DB = {
         if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
       };
       r.onsuccess = () => { DB.db = r.result; res(); };
-      r.onerror = () => rej(r.error);
-    });
+      r.onerror = () => { DB._open = null; rej(r.error); };
+    }));
   },
   tx(store, mode, fn) {
     return new Promise((res, rej) => {
@@ -289,7 +290,7 @@ function knownCount() { return Object.keys(S.P.cards).filter((id) => S.idx.items
    days (okDay = the day of the first right answer). A wrong answer resets it. */
 const WEAK_MISSES = 3;
 const FIX_SIZE = 12;
-function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : m.kind === 'say' ? (window.Speak && Speak.known(m.id)) : S.idx.items[m.id]); }
+function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : m.kind === 'say' ? (window.Speak && Speak.known(m.id)) : m.kind === 'hear' ? (window.Listen && Listen.known(m.id)) : S.idx.items[m.id]); }
 function mistakesWaiting() { const t = today(); return mistakesList().filter((m) => m.okDay !== t); }
 const misses = (m) => m.misses || 1;
 const isWeak = (m) => misses(m) >= WEAK_MISSES;
@@ -300,13 +301,13 @@ function mistakeKey(ex) {
   return ex.id.startsWith('drill:') ? 'item:' + ex.id.slice(6) : 'ex:' + ex.id;
 }
 function addMistake(ex) {
-  if (!ex) return;
+  if (!ex || ex._noNote) return;
   const k = mistakeKey(ex); const i = k.indexOf(':'); const old = S.P.mistakes[k]; const t = today();
   S.P.mistakes[k] = { kind: k.slice(0, i), id: k.slice(i + 1), added: old ? old.added : t, last: t, misses: (old ? misses(old) : 0) + 1 };
 }
 /* Returns 'once' (first right day), 'cleared', or '' when it was not in the notebook. */
 function noteRight(ex) {
-  if (!ex) return '';
+  if (!ex || ex._noNote) return '';
   const k = mistakeKey(ex); const m = S.P.mistakes[k]; const t = today();
   if (!m) return '';
   if (m.okDay && m.okDay !== t) { delete S.P.mistakes[k]; return 'cleared'; }
@@ -324,6 +325,7 @@ function reshuffled(e) {
 function wordDrillKinds() { return ['recall', 'meaning', 'pickes'].concat(Speech.canSpeak() ? ['listen'] : []); }
 function mistakeExercise(m) {
   if (m.kind === 'say') return Speak.mistakeEx(m);
+  if (m.kind === 'hear') return Listen.mistakeEx(m);
   const key = (m.kind === 'ex' ? 'ex:' : 'item:') + m.id;
   let ex = null;
   if (m.kind === 'item') {
@@ -342,6 +344,7 @@ function mistakeExercise(m) {
 function mistakeView(m) {
   const unitOf = (packId) => { const p = S.idx.packs.find((x) => x.packId === packId); return p ? p.unit.order : '?'; };
   if (m.kind === 'say') return Speak.view(m);
+  if (m.kind === 'hear') return Listen.view(m);
   if (m.kind === 'item') {
     const it = S.idx.items[m.id];
     if (it.cat === 'grammar') return { label: 'Grammar', q: it.title, a: it.explanation, unit: unitOf(it.packId) };
@@ -620,7 +623,8 @@ function renderLearn(v) {
       <button class="btn purple" id="revBtn">${Look.icon('review')} Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
     </div>
     ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">${Look.icon('target')} Fix my mistakes <span class="tag">${mis} waiting</span></button>` : ''}
-    ${window.Speak ? Speak.buttonHtml() : ''}`;
+    ${window.Speak ? Speak.buttonHtml() : ''}
+    ${window.Listen ? Listen.buttonHtml() : ''}`;
   const offs = [4, 20, 34, 20, 4, 12, 26, 12];
   for (const p of S.idx.packs) {
     const ls = p.lessons.slice().sort((a, b) => a.order - b.order);
@@ -643,6 +647,7 @@ function renderLearn(v) {
   $('#revBtn').onclick = () => startReview();
   if (mis) $('#misBtn').onclick = () => startMistakes();
   if (window.Speak) Speak.wire(v);
+  if (window.Listen) Listen.wire(v);
   $$('[data-lesson]', v).forEach((b) => b.onclick = () => lessonSheet(b.dataset.lesson));
   $$('[data-unit]', v).forEach((b) => b.onclick = () => b.dataset.what === 'guide' ? unitGuide(b.dataset.unit) : unitWords(b.dataset.unit));
   if (window.Plan) Plan.wireHome(v);
@@ -718,6 +723,7 @@ function renderReview(v) {
       <button class="btn fire block" id="mr" ${mis ? '' : 'disabled'}>${mis ? `Fix my mistakes (${mis} waiting)` : (all.length ? 'Come back tomorrow' : 'Nothing to fix')}</button>
       <button class="btn ghost block" id="nb" style="margin-top:8px" ${all.length ? '' : 'disabled'}>${Look.icon('book')} Open the notebook</button></div>
     ${window.Speak ? Speak.cardHtml() : ''}
+    ${window.Listen ? Listen.cardHtml() : ''}
     <div class="card"><h3>${Look.icon('chart')} Your memory</h3>
       <div class="row"><div class="grow">Learning</div><b>${learning}</b></div>
       <div class="row"><div class="grow">Known well (reviewed 3+ times correctly)</div><b>${knownCount()}</b></div></div>`;
@@ -725,6 +731,7 @@ function renderReview(v) {
   $('#mr').onclick = () => startMistakes();
   $('#nb').onclick = () => mistakesNotebook();
   if (window.Speak) Speak.wire(v);
+  if (window.Listen) Listen.wire(v);
 }
 function mistakesNotebook(filter = 'all') {
   const t = today();
@@ -808,8 +815,9 @@ function renderSettings(v) {
   v.innerHTML = `<h1>Settings</h1>
     <div class="card"><h3>${Look.icon('book')} Lesson packs</h3>
       ${packs.length ? `<ul class="list">${packs.map((p) => `<li class="row"><span class="lang-code">${esc(p.language.target.toUpperCase())}</span><div class="grow"><b>${esc(p.unit.title)}</b><div class="small muted">Section ${esc(p.source.section)} · version ${p.packVersion || 1} · ${p.lessons.length} lessons</div></div><button class="btn small ghost" data-del="${esc(p.packId)}">Remove</button></li>`).join('')}</ul>` : '<p class="muted">No packs yet.</p>'}
+      ${window.Listen ? Listen.packsHtml() : ''}
       <button class="btn block" id="impBtn">Import lesson pack</button>
-      <p class="small muted">Importing a newer version of a pack keeps your progress.</p></div>
+      <p class="small muted">Importing a newer version of a pack keeps your progress. Listening files are imported the same way.</p></div>
     <div class="card"><h3>${Look.icon('target')} Daily goal</h3><div class="seg">${[10, 20, 30, 50].map((g) => `<button data-goal="${g}" class="${S.P.settings.dailyGoal === g ? 'on' : ''}">${g} XP</button>`).join('')}</div>
       <p class="small muted">About ${Math.round(S.P.settings.dailyGoal / 30)}–${Math.ceil(S.P.settings.dailyGoal / 20)} lesson(s) a day. Your streak grows on any day you finish a lesson or review.</p></div>
     ${window.Sync ? Sync.cardHtml() : ''}
@@ -831,6 +839,7 @@ function renderSettings(v) {
       <div class="set-row"><span class="lbl">Version</span><span class="muted">${APP_VERSION}</span><button class="btn small ghost" id="updChk">Check for update</button></div>
       <div class="set-row"><span class="lbl">Start over (deletes progress on this device)</span><button class="btn small danger" id="resetBtn">Reset</button></div></div>`;
   $('#impBtn').onclick = () => openFile();
+  if (window.Listen) Listen.wireSettings(v);
   $$('[data-del]', v).forEach((b) => b.onclick = async () => {
     const ok = await modal('Remove this pack?', '<p>The lessons disappear from this device. Your progress is kept, so importing the pack again brings everything back.</p>', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Remove', cls: 'danger', value: true }]);
     if (!ok) return;
@@ -886,6 +895,7 @@ $('#fileInput').addEventListener('change', async (e) => {
       const txt = await f.text();
       const data = JSON.parse(txt.replace(/^﻿/, ''));
       if (data.format === 'lh-lessonpack') await importPack(data);
+      else if (data.format === 'lh-listening') await Listen.importPack(data);
       else if (data.format === 'hablo-backup') await restoreBackup(data);
       else throw new Error('This file is not a lesson pack or a backup.');
     } catch (err) {
@@ -923,7 +933,7 @@ async function importPack(p) {
 }
 async function backup(share) {
   S.P.lastBackup = new Date().toISOString(); await save(true);
-  const data = { format: 'hablo-backup', version: 1, app: APP_VERSION, savedAt: S.P.lastBackup, device: navigator.userAgent.includes('Android') ? 'phone' : 'pc', progress: S.P, packs: S.packs };
+  const data = { format: 'hablo-backup', version: 1, app: APP_VERSION, savedAt: S.P.lastBackup, device: navigator.userAgent.includes('Android') ? 'phone' : 'pc', progress: S.P, packs: S.packs, listening: S.listen || {} };
   const name = `hablo-backup-${today()}-${data.device}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   if (share) {
@@ -965,6 +975,7 @@ async function restoreBackup(data) {
     const old = S.packs.find((x) => x.packId === p.packId);
     if (!old || (old.packVersion || 1) < (p.packVersion || 1)) { await DB.putPack(p); S.packs = S.packs.filter((x) => x.packId !== p.packId).concat([p]); }
   }
+  if (data.listening && window.Listen) await Listen.merge(data.listening);
   if (data.progress) S.P = mergeProgress(S.P, data.progress);
   await save(true); buildIndex(); S.tab = 'learn'; render();
   toast('Backup restored and combined.', 3500);
@@ -974,6 +985,7 @@ async function restoreBackup(data) {
 let SES = null;
 function closeSession() {
   if (window.Speak) Speak.forget();
+  if (window.Listen) Listen.stop();
   Speech.stop(); if ('speechSynthesis' in window) speechSynthesis.cancel();
   $('#session').classList.add('hidden'); $('#session').innerHTML = ''; SES = null; render();
   if (window.Sync) Sync.soon(1500);
@@ -1046,11 +1058,13 @@ function startMistakes() {
   SES = { mode: 'mistakes', queue, pos: 0, firstTry: {}, retried: {}, correct: 0, answered: 0, started: Date.now() };
   $('#session').classList.remove('hidden'); nextExercise();
 }
-function sessionTitle() { return SES.mode === 'lesson' ? SES.lesson.title : SES.mode === 'review' ? 'Review' : SES.mode === 'speak' ? 'Speaking practice' : 'Fix my mistakes'; }
+const MODE_NAMES = { review: 'Review session', speak: 'Speaking practice', listen: 'Listening practice', mistakes: 'Fix my mistakes' };
+function sessionTitle() { return SES.mode === 'lesson' ? SES.lesson.title : MODE_NAMES[SES.mode] || 'Practice'; }
 
 function nextExercise() {
   if (!SES) return;
   if (window.Speak) Speak.forget();
+  if (window.Listen) Listen.stop();
   $('#toast').classList.add('hidden');
   if (SES.pos >= SES.queue.length) return finishSession();
   const ex = SES.queue[SES.pos];
@@ -1079,7 +1093,7 @@ function renderExercise(ex, body, foot) {
     ready(on) { const b = $('#checkBtn'); if (b) b.disabled = !on; },
     done(result) { showFeedback(ex, result); }
   };
-  foot.innerHTML = footHtml({ skip, noCheck: ['match_pairs', 'speak_repeat', 'speak_answer', 'speak_practice', 'write_free'].includes(kind) });
+  foot.innerHTML = footHtml({ skip, noCheck: ['match_pairs', 'speak_repeat', 'speak_answer', 'speak_practice', 'write_free', 'listen_passage', 'listen_read'].includes(kind) });
   const head = `<div class="ex-instr">${esc(ex.instruction || defaultInstr(kind))}</div>`;
   body.innerHTML = head + '<div id="exArea"></div>';
   check = RENDER[kind](ex, $('#exArea'), api);
@@ -1374,9 +1388,11 @@ function showFeedback(ex, r) {
       const ids = ex._review ? [ex._review] : (ex.itemIds || []);
       ids.forEach((id) => srUpdate(id, r.ok, ex._fresh));
       if (window.Speak) Speak.graded(ex, r.ok);
+      if (window.Listen) Listen.graded(ex, r.ok);
       if (r.ok) r.fixed = noteRight(ex);
       else addMistake(ex);
-      if (!r.ok && !SES.retried[key]) { SES.retried[key] = true; SES.queue.push(ex); }
+      // a wrong answer comes back once at the end (before the closing screen of a listening session)
+      if (!r.ok && !SES.retried[key]) { SES.retried[key] = true; SES.queue.splice(SES.queue.length - (SES.keepLast ? 1 : 0), 0, ex); }
       if (r.fixed === 'cleared') SES.cleared = (SES.cleared || 0) + 1;
     }
     // a right answer on the retry within the same session does not clear the mistake
@@ -1457,7 +1473,7 @@ function finishSession() {
   if (info.freezeEarned) extra.push(`<div class="card row reward">${Look.icon('snow', 'big-ic ice')}<div class="grow"><b>You earned a streak freeze</b><div class="small muted">It protects your streak automatically if you miss a day.</div></div></div>`);
   if (info.levelUp) extra.push(`<div class="card row reward">${Look.icon('star', 'big-ic sunfill')}<div class="grow"><b>Level ${info.levelUp}!</b><div class="small muted">Keep going, you're on a roll.</div></div></div>`);
   $('#session').innerHTML = `<div class="s-inner"><div class="s-body done-screen">${Look.sol('cheer', 'hero')}<h1>${esc(pick(cheers))}</h1>
-    <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : SES.mode === 'review' ? 'Review session' : SES.mode === 'speak' ? 'Speaking practice' : 'Fix my mistakes'}</p>
+    <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : esc(MODE_NAMES[SES.mode] || '')}</p>
     <div class="stat-grid tiles"><div class="stat xp"><div class="l">XP</div><div class="v">+${xp}</div></div><div class="stat ok"><div class="l">Accuracy</div><div class="v">${Math.round(acc * 100)}%</div></div><div class="stat fire"><div class="l">Time</div><div class="v">${mins}′</div></div></div>
     ${extra.join('')}</div><div class="s-foot"><button class="btn" id="fin">Continue</button></div></div>`;
   Look.confetti($('#session'), info.freezeEarned || info.levelUp ? 80 : 46);

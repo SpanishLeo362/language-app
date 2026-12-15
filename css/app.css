@@ -473,3 +473,36 @@ input[type="date"], input[type="time"] { border: 2px solid var(--line); border-r
 .sp-target .w.soft, .feedback .w.soft { color: #c77d0e; font-weight: 700; }
 .feedback .w.hit { color: var(--ok); font-weight: 700; }
 .feedback .w.miss { color: var(--bad); font-weight: 700; text-decoration: underline wavy; text-underline-offset: 3px; }
+
+/* ---------- short stories (1.7.0) ---------- */
+.st-art { border-radius: 16px; overflow: hidden; margin-bottom: 10px; }
+.st-art svg { display: block; width: 100%; height: auto; }
+.st-help { margin: 2px 0 10px; }
+.st-help .ic { width: 15px; height: 15px; vertical-align: -3px; }
+.st-text { font-size: 19px; line-height: 1.75; }
+.st-lines { line-height: 1.5; }
+.st-text p { margin: 0 0 12px; }
+.st-lines .st-line { padding: 6px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.06)); }
+.st-lines .st-line:last-child { border-bottom: 0; }
+.st-s { border-radius: 6px; transition: background .2s; }
+.st-s.on { background: var(--sun-l, rgba(255, 196, 0, .25)); }
+.st-s.pick { background: var(--brand-l, rgba(0, 120, 200, .12)); }
+.st-w { cursor: pointer; border-radius: 4px; }
+.st-w:hover { background: var(--brand-l, rgba(0, 120, 200, .12)); }
+.st-w.pick { background: var(--brand); color: #fff; }
+.st-w.new { text-decoration: underline 2px; text-decoration-color: var(--fire, #e8741c); text-underline-offset: 4px; }
+.st-demo { font-weight: 700; text-decoration: underline 2px; text-decoration-color: var(--fire, #e8741c); text-underline-offset: 4px; }
+.st-tr { border: 0; background: none; color: var(--muted); padding: 0 2px; cursor: pointer; vertical-align: -2px; }
+.st-tr .ic { width: 16px; height: 16px; }
+.st-en { font-size: 14px; line-height: 1.4; margin: 2px 0 2px; }
+.st-pop { position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; width: min(560px, calc(100% - 24px)); z-index: 60;
+  background: var(--card, #fff); border-radius: 18px; padding: 12px 14px 14px; box-shadow: 0 10px 34px rgba(0, 0, 0, .28); border: 1px solid var(--line, rgba(0,0,0,.08)); }
+.st-pop .x { margin-left: auto; border: 0; background: none; font-size: 20px; color: var(--muted); padding: 2px 6px; cursor: pointer; }
+.st-pw { font-size: 22px; font-weight: 800; }
+.st-pes { font-weight: 700; margin: 8px 0 2px; }
+.st-pm { font-size: 17px; margin: 6px 0 6px; }
+.st-pop .pchip { margin-left: 0; margin-right: 4px; }
+.st-peek { margin-top: 14px; }
+.st-peek .st-text { font-size: 16px; }
+.st-new { margin-top: 14px; }
+.st-room { height: 150px; }

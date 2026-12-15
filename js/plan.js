@@ -69,7 +69,7 @@ const Plan = (() => {
     const real = target > MAX_PER_DAY ? addDays(t, Math.ceil((n.leftStart / REAL_PACE) * (7 / p.week)) - 1) : null;
     return Object.assign(base, { state: real ? 'tooMuch' : (behind > 0 ? 'behind' : 'ontrack'), target, behind, real, realBy: real && fmtDate(real), pdl });
   }
-  function anyDue() { const t = today(); return Object.values(S.P.cards).some((c) => c.due <= t); }
+  function anyDue() { const t = today(); return Object.values(S.P.cards).some((c) => c.due <= t) || Object.values(S.P.mistakes || {}).some((m) => m.okDay !== t); }
 
   /* ---------- Learn tab card ---------- */
   function homeHtml() {

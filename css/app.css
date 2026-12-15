@@ -429,3 +429,11 @@ select, .sel {
 .plan-set { padding: 8px 0 4px; border-bottom: 1px solid var(--line); }
 .plan-set select { max-width: 100%; }
 input[type="date"], input[type="time"] { border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--card); }
+
+/* Mistakes notebook (1.4.0) */
+.nb-row { align-items: flex-start; }
+.nb-row .es { font-weight: 800; margin: 2px 0; }
+.nb-meta .pchip { margin: 0 4px 0 0; }
+.pchip.kind { background: var(--brand-l); color: var(--brand); }
+.speak-gap { display: inline-block; width: 38px; flex: none; }
+.fixed-note { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 700; }

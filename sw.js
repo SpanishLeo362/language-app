@@ -2,7 +2,7 @@
    Lesson packs and progress are NOT here; they live in the device's IndexedDB.
    Requests to Google (sign-in, sync) are not cached: they go straight to the network.
    Since 1.3.0 it also shows the daily reminders sent by the reminder service (js/plan.js). */
-const VERSION = 'hablo-v1.4.0';
+const VERSION = 'hablo-v1.5.0';
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   './js/app.js',
   './js/sync.js',
   './js/plan.js',
+  './js/speak.js',
   './js/sync-config.js',
   './js/vendor/firebase.js',
   './fonts/nunito.woff2',

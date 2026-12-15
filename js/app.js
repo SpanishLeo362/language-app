@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -256,11 +256,14 @@ function recordSkill(skill, ok) {
 }
 
 /* ---------------- spaced repetition ---------------- */
-function srUpdate(itemId, ok) {
+/* fresh = an earlier-unit card brought in before it was due (to keep old units
+   fresh): a right answer keeps its schedule, a wrong one counts as usual. */
+function srUpdate(itemId, ok, fresh) {
   if (!S.idx.items[itemId]) return;
   const t = today();
   const c = S.P.cards[itemId] || { box: 0, due: t, reps: 0, lapses: 0, first: t };
   c.reps++;
+  if (fresh && ok && S.P.cards[itemId]) { c.last = new Date().toISOString(); S.P.cards[itemId] = c; return; }
   // A card moves up at most one step per day, however often it is practised that day.
   if (ok) { if (c.upDay !== t) { c.box = Math.min(c.box + 1, SR_INTERVALS.length - 1); c.upDay = t; } }
   else { c.lapses++; c.box = Math.max(0, Math.min(c.box, 2) - 1); }
@@ -280,16 +283,88 @@ function newItems() {
   return Object.values(S.idx.items).filter((it) => it.cat !== 'grammar' && !S.P.cards[it.id] && started.has(it.packId)).map((it) => it.id);
 }
 function knownCount() { return Object.keys(S.P.cards).filter((id) => S.idx.items[id] && S.P.cards[id].box >= 3).length; }
+/* ---------------- mistakes notebook (1.4.0) ----------------
+   Entry: { kind: 'ex'|'item', id, added, last, misses, okDay }.
+   A mistake is cleared only after a first-try right answer on two different
+   days (okDay = the day of the first right answer). A wrong answer resets it. */
+const WEAK_MISSES = 3;
+const FIX_SIZE = 12;
 function mistakesList() { return Object.values(S.P.mistakes).filter((m) => m.kind === 'ex' ? S.idx.ex[m.id] : S.idx.items[m.id]); }
-function addMistake(entry) {
-  if (!entry) return;
-  if (entry.id.startsWith('drill:')) { const iid = entry.id.slice(6); S.P.mistakes['item:' + iid] = { kind: 'item', id: iid, added: today() }; }
-  else S.P.mistakes['ex:' + entry.id] = { kind: 'ex', id: entry.id, added: today() };
+function mistakesWaiting() { const t = today(); return mistakesList().filter((m) => m.okDay !== t); }
+const misses = (m) => m.misses || 1;
+const isWeak = (m) => misses(m) >= WEAK_MISSES;
+const mLast = (m) => m.last || m.added || '';
+function mistakeKey(ex) {
+  if (ex._mkey) return ex._mkey;
+  if (ex._review) return 'item:' + ex._review;
+  return ex.id.startsWith('drill:') ? 'item:' + ex.id.slice(6) : 'ex:' + ex.id;
 }
-function clearMistake(entry) {
-  if (!entry) return;
-  if (entry.id.startsWith('drill:')) delete S.P.mistakes['item:' + entry.id.slice(6)];
-  else delete S.P.mistakes['ex:' + entry.id];
+function addMistake(ex) {
+  if (!ex) return;
+  const k = mistakeKey(ex); const i = k.indexOf(':'); const old = S.P.mistakes[k]; const t = today();
+  S.P.mistakes[k] = { kind: k.slice(0, i), id: k.slice(i + 1), added: old ? old.added : t, last: t, misses: (old ? misses(old) : 0) + 1 };
+}
+/* Returns 'once' (first right day), 'cleared', or '' when it was not in the notebook. */
+function noteRight(ex) {
+  if (!ex) return '';
+  const k = mistakeKey(ex); const m = S.P.mistakes[k]; const t = today();
+  if (!m) return '';
+  if (m.okDay && m.okDay !== t) { delete S.P.mistakes[k]; return 'cleared'; }
+  if (!m.okDay) S.P.mistakes[k] = Object.assign({}, m, { okDay: t });
+  return 'once';
+}
+/* Most-missed first, then the ones waiting longest. */
+function mistakeOrder(a, b) { return misses(b) - misses(a) || mLast(a).localeCompare(mLast(b)); }
+/* Same answer, options in a new order, so the place on screen gives nothing away. */
+function reshuffled(e) {
+  if (!(e.options && typeof e.answer === 'number')) return Object.assign({}, e);
+  const order = shuffle(e.options.map((_, i) => i));
+  return Object.assign({}, e, { options: order.map((i) => e.options[i]), answer: order.indexOf(e.answer) });
+}
+function wordDrillKinds() { return ['recall', 'meaning', 'pickes'].concat(Speech.canSpeak() ? ['listen'] : []); }
+function mistakeExercise(m) {
+  const key = (m.kind === 'ex' ? 'ex:' : 'item:') + m.id;
+  let ex = null;
+  if (m.kind === 'item') {
+    const it = S.idx.items[m.id]; if (!it) return null;
+    ex = makeDrill(m.id, it.cat === 'grammar' ? undefined : pick(wordDrillKinds()));
+    if (ex && ex._review) ex = reshuffled(ex);
+  } else {
+    const e = S.idx.ex[m.id]; if (!e) return null;
+    const ids = (e.itemIds || []).filter((id) => S.idx.items[id] && S.idx.items[id].cat !== 'grammar');
+    const asWord = ids.length === 1 && ['choose', 'translate', 'listen_type', 'listen_choose'].includes(e.type) && Math.random() < 0.4;
+    ex = asWord ? makeDrill(ids[0], pick(wordDrillKinds())) : reshuffled(e);
+  }
+  return ex && Object.assign({}, ex, { _mkey: key });
+}
+/* What the notebook shows for one entry: question, right answer, text to speak. */
+function mistakeView(m) {
+  const unitOf = (packId) => { const p = S.idx.packs.find((x) => x.packId === packId); return p ? p.unit.order : '?'; };
+  if (m.kind === 'item') {
+    const it = S.idx.items[m.id];
+    if (it.cat === 'grammar') return { label: 'Grammar', q: it.title, a: it.explanation, unit: unitOf(it.packId) };
+    return { label: it.cat === 'phrase' ? 'Phrase' : 'Word', q: it.en, a: it.es, say: it.es.split(' / ')[0].replace(/\s*\([^)]*\)/g, ''), unit: unitOf(it.packId) };
+  }
+  const e = S.idx.ex[m.id]; const t = e.type;
+  const fill = (text, bl) => text.split('___').map((p, i) => p + (bl[i] ? bl[i] : '')).join('');
+  let q = e.prompt || '', a = '', say = '';
+  if (e.options && typeof e.answer === 'number') {
+    a = t === 'fill_blank' ? fill(e.text, [e.options[e.answer]]) : e.options[e.answer];
+    if (t === 'fill_blank') q = e.translation || 'Fill the gap';
+    if (t === 'listen_choose') { q = (q ? q + ' ' : '') + '(listening)'; say = e.audioText; }
+    if (t === 'read_choose' && !q) q = 'Reading question';
+  } else if (t === 'translate') a = (e.accept || [])[0];
+  else if (t === 'listen_type') { q = 'Type what you hear'; a = e.audioText || (e.accept || [])[0]; }
+  else if (t === 'fill_blank' || t === 'listen_fill') {
+    const bl = e.blanks || [e.accept];
+    a = fill(e.text, bl.map((b) => b[0])); q = e.translation || (t === 'listen_fill' ? 'Listen and fill the gaps' : 'Fill the gaps');
+  } else if (t === 'word_bank') a = (e.accept || [])[0] || e.tiles.join(' ');
+  else if (t === 'match_pairs') { q = 'Match the pairs'; a = e.pairs.map((p) => p[0] + ' = ' + p[1]).join(' · '); }
+  else if (t === 'speak_repeat') { q = 'Say it aloud'; a = e.prompt; }
+  else a = (e.modelAnswers || [])[0] || '';
+  if (!say) say = (t !== 'speak_repeat' && t !== 'listen_type' && t !== 'match_pairs' && q && looksTarget(e, q)) ? q : (t === 'match_pairs' ? '' : a);
+  if (t === 'listen_fill') say = e.audioText;
+  return { label: 'Sentence', q, a, say, unit: unitOf(e.packId) };
 }
 
 /* Auto-generated review drills for an item (FORMAT-NOTES). */
@@ -471,7 +546,7 @@ function renderTop() {
       <span class="chip xp" title="Level">${Look.icon('star', 'sunfill')} ${levelInfo().level}</span>
     </div>`;
   $('#langBtn').onclick = chooseLanguage;
-  const due = S.idx ? dueCards().length + mistakesList().length : 0;
+  const due = S.idx ? dueCards().length + mistakesWaiting().length : 0;
   $$('#tabs .tab').forEach((t) => {
     t.classList.toggle('on', t.dataset.tab === S.tab);
     const old = $('.badge', t); if (old) old.remove();
@@ -523,7 +598,7 @@ function renderLearn(v) {
   const r = S.P.days[today()] || { xp: 0 };
   const goal = S.P.settings.dailyGoal;
   const st = streakInfo();
-  const due = dueCards().length, mis = mistakesList().length, nw = newItems().length;
+  const due = dueCards().length, mis = mistakesWaiting().length, nw = newItems().length;
   const nl = nextLesson();
   const hr = new Date().getHours();
   const hello = S.P.lang === 'fr' ? (hr < 18 ? 'Bonjour !' : 'Bonsoir !')
@@ -542,7 +617,7 @@ function renderLearn(v) {
       <button class="btn ${nl ? '' : 'ghost'}" id="contBtn">${Look.icon('play')} ${nl ? 'Continue' : 'All done!'}</button>
       <button class="btn purple" id="revBtn">${Look.icon('review')} Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
     </div>
-    ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">${Look.icon('target')} Mistakes review <span class="tag">${mis}</span></button>` : ''}`;
+    ${mis ? `<button class="btn ghost block" id="misBtn" style="text-transform:none">${Look.icon('target')} Fix my mistakes <span class="tag">${mis} waiting</span></button>` : ''}`;
   const offs = [4, 20, 34, 20, 4, 12, 26, 12];
   for (const p of S.idx.packs) {
     const ls = p.lessons.slice().sort((a, b) => a.order - b.order);
@@ -624,21 +699,51 @@ function unitWords(packId) {
 /* ---------------- Review tab ---------------- */
 function renderReview(v) {
   if (!S.idx.packs.length) { v.innerHTML = `<div class="card empty">${Look.sol('sleepy', 'big')}<p>Import a lesson pack first (Settings → Lesson packs).</p></div>`; return; }
-  const due = dueCards().length, nw = newItems().length, mis = mistakesList().length;
+  const due = dueCards().length, nw = newItems().length;
+  const all = mistakesList(), mis = mistakesWaiting().length, weak = all.filter(isWeak).length, once = all.length - mis;
   const learning = Object.keys(S.P.cards).filter((id) => S.idx.items[id]).length;
   v.innerHTML = `<h1>Review</h1>
     <div class="card"><h3>${Look.icon('review')} Spaced repetition</h3>
       <p>${due ? `<b>${due}</b> item${due > 1 ? 's are' : ' is'} due today.` : 'Nothing due right now.'} ${nw ? `${nw} new words waiting from the units you've started.` : ''}</p>
-      <p class="small muted">Items come back after 1, 3, 7, 14, 30… days. Get one wrong and it comes back sooner.</p>
-      <button class="btn purple block" id="rv" ${due || nw ? '' : 'disabled'}>${due ? 'Start review' : (nw ? 'Learn new words' : 'All caught up')}</button></div>
-    <div class="card"><h3>${Look.icon('target')} Mistakes review</h3>
-      <p>${mis ? `<b>${mis}</b> exercise${mis > 1 ? 's' : ''} you got wrong. Get each one right to clear it.` : 'No mistakes waiting. Nice!'}</p>
-      <button class="btn fire block" id="mr" ${mis ? '' : 'disabled'}>Practise mistakes</button></div>
+      <p class="small muted">Items come back after 1, 3, 7, 14, 30… days. Get one wrong and it comes back sooner. Each review also brings back words from earlier units and a few of your mistakes.</p>
+      <button class="btn purple block" id="rv" ${due || nw || learning ? '' : 'disabled'}>${due ? 'Start review' : (nw ? 'Learn new words' : (learning ? 'Practise anyway' : 'All caught up'))}</button></div>
+    <div class="card"><h3>${Look.icon('target')} Fix my mistakes</h3>
+      <p>${all.length ? `<b>${all.length}</b> in your mistakes notebook${weak ? `, <b>${weak}</b> weak word${weak > 1 ? 's' : ''} (missed 3+ times)` : ''}.` : 'Your mistakes notebook is empty. Nice!'}</p>
+      ${once ? `<p class="small muted">${once} fixed once today: get ${once > 1 ? 'them' : 'it'} right again tomorrow to clear ${once > 1 ? 'them' : 'it'}.</p>` : ''}
+      <p class="small muted">About 5 minutes, ${FIX_SIZE} questions, most-missed first. A mistake leaves the notebook when you get it right on two different days.</p>
+      <button class="btn fire block" id="mr" ${mis ? '' : 'disabled'}>${mis ? `Fix my mistakes (${mis} waiting)` : (all.length ? 'Come back tomorrow' : 'Nothing to fix')}</button>
+      <button class="btn ghost block" id="nb" style="margin-top:8px" ${all.length ? '' : 'disabled'}>${Look.icon('book')} Open the notebook</button></div>
     <div class="card"><h3>${Look.icon('chart')} Your memory</h3>
       <div class="row"><div class="grow">Learning</div><b>${learning}</b></div>
       <div class="row"><div class="grow">Known well (reviewed 3+ times correctly)</div><b>${knownCount()}</b></div></div>`;
   $('#rv').onclick = () => startReview();
   $('#mr').onclick = () => startMistakes();
+  $('#nb').onclick = () => mistakesNotebook();
+}
+function mistakesNotebook(filter = 'all') {
+  const t = today();
+  const all = mistakesList().sort((a, b) => mLast(b).localeCompare(mLast(a)) || mistakeOrder(a, b));
+  const inF = (m, f) => f === 'all' || (f === 'weak' ? isWeak(m) : (f === 'words' ? m.kind === 'item' : m.kind === 'ex'));
+  const shown = all.filter((m) => inF(m, filter));
+  const ago = (d) => { const n = daysBetween(d, t); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
+  const rows = shown.map((m) => {
+    const w = mistakeView(m);
+    const chips = [`<span class="pchip kind">${esc(w.label)}</span>`];
+    if (isWeak(m)) chips.push('<span class="pchip warn">Weak</span>');
+    if (m.okDay === t) chips.push('<span class="pchip ok">Fixed once today</span>');
+    else if (m.okDay) chips.push('<span class="pchip ok">Right once</span>');
+    return `<li class="row nb-row">${w.say ? speakBtn(w.say) : '<span class="speak-gap"></span>'}<div class="grow"><div class="small muted">${esc(w.q)}</div><div class="es">${esc(w.a)}</div>
+      <div class="nb-meta small muted">${chips.join('')} Unit ${esc(w.unit)} · missed ${misses(m)}× · last ${ago(mLast(m))}</div></div></li>`;
+  }).join('');
+  const tabs = [['all', 'All'], ['weak', 'Weak'], ['words', 'Words'], ['sent', 'Sentences']]
+    .map(([k, l]) => `<button class="btn small ${k === filter ? '' : 'ghost'}" data-nbf="${k}">${l} ${all.filter((m) => inF(m, k)).length}</button>`).join('');
+  const waiting = mistakesWaiting().length;
+  pageShell('Mistakes notebook', `<div class="card"><p class="small muted">Everything you got wrong in ${esc(langName())}, newest first. Get each one right on two different days to clear it.</p>
+    <div class="row wrap">${tabs}</div>
+    ${waiting ? `<button class="btn fire block" id="nbFix" style="margin-top:10px">Fix my mistakes (${waiting} waiting)</button>` : ''}</div>
+    <div class="card">${rows ? `<ul class="list">${rows}</ul>` : '<p class="muted">Nothing here.</p>'}</div>`);
+  $$('[data-nbf]').forEach((b) => b.onclick = () => mistakesNotebook(b.dataset.nbf));
+  const f = $('#nbFix'); if (f) f.onclick = () => startMistakes();
 }
 
 /* ---------------- Progress tab ---------------- */
@@ -887,24 +992,54 @@ function showTipsScreen(L) {
   $('#sx').onclick = closeSession;
   $('#go').onclick = nextExercise;
 }
+/* The unit being worked on now: the highest unit with a finished lesson. */
+function latestUnit() {
+  let u = 0;
+  for (const id of Object.keys(S.P.lessonsDone)) { const L = S.idx.lessons[id]; if (!L) continue; const p = S.idx.packs.find((x) => x.packId === L.packId); if (p && p.unit.order > u) u = p.unit.order; }
+  return u;
+}
+/* Review: due cards, 2-3 mistakes, and at least a third from earlier units. */
+function buildReview() {
+  const unitOrder = {}; S.idx.packs.forEach((p) => { unitOrder[p.packId] = p.unit.order; });
+  const unitOf = (id) => unitOrder[S.idx.items[id].packId] || 0;
+  const cur = latestUnit();
+  const mis = mistakesWaiting().sort((a, b) => (isWeak(b) - isWeak(a)) || mistakeOrder(a, b)).slice(0, 3);
+  const misQ = mis.map(mistakeExercise).filter(Boolean);
+  const skip = new Set(mis.filter((m) => m.kind === 'item').map((m) => m.id));
+  const room = REVIEW_SIZE - misQ.length;
+  let ids = dueCards().filter((id) => !skip.has(id)).slice(0, room);
+  const fresh = new Set();
+  const want = Math.ceil(REVIEW_SIZE / 3);
+  const early = (id) => unitOf(id) < cur;
+  const have = ids.filter(early).length;
+  if (cur > 1 && have < want) {
+    const chosen = new Set(ids);
+    const older = Object.keys(S.P.cards).filter((id) => S.idx.items[id] && early(id) && !chosen.has(id) && !skip.has(id))
+      .sort((a, b) => (S.P.cards[a].last || '').localeCompare(S.P.cards[b].last || ''));
+    const add = older.slice(0, want - have);
+    while (ids.length + add.length > room) { let i = -1; for (let j = ids.length - 1; j >= 0; j--) if (!early(ids[j])) { i = j; break; } if (i < 0) break; ids.splice(i, 1); }
+    add.slice(0, room - ids.length).forEach((id) => { ids.push(id); fresh.add(id); });
+  }
+  if (ids.length + misQ.length < 10) ids = ids.concat(shuffle(newItems().filter((id) => !skip.has(id))).slice(0, 10 - ids.length - misQ.length));
+  return { ids, fresh, misQ };
+}
 function startReview() {
-  const due = dueCards().slice(0, REVIEW_SIZE);
-  let ids = due.slice();
-  if (ids.length < 10) ids = ids.concat(shuffle(newItems()).slice(0, 10 - ids.length));
-  const queue = shuffle(ids).map((id) => makeDrill(id)).filter(Boolean);
+  const { ids, fresh, misQ } = buildReview();
+  const queue = shuffle(ids.map((id) => { const d = makeDrill(id); return d && fresh.has(id) ? Object.assign(d, { _fresh: true }) : d; }).filter(Boolean).concat(misQ));
   if (!queue.length) return toast('Nothing to review yet. Finish a lesson first!');
   ids.forEach((id) => { if (!S.P.cards[id]) S.P.cards[id] = { box: 0, due: today(), reps: 0, lapses: 0, first: today() }; });
   SES = { mode: 'review', queue, pos: 0, firstTry: {}, retried: {}, correct: 0, answered: 0, started: Date.now() };
   $('#session').classList.remove('hidden'); nextExercise();
 }
+/* "Fix my mistakes": about 5 minutes, most-missed first. */
 function startMistakes() {
-  const list = shuffle(mistakesList()).slice(0, REVIEW_SIZE);
-  const queue = list.map((m) => m.kind === 'ex' ? S.idx.ex[m.id] : makeDrill(m.id, pick(['recall', 'meaning']))).filter(Boolean);
-  if (!queue.length) return toast('No mistakes to review.');
+  const list = mistakesWaiting().sort(mistakeOrder).slice(0, FIX_SIZE);
+  const queue = shuffle(list).map(mistakeExercise).filter(Boolean);
+  if (!queue.length) return toast(mistakesList().length ? 'All your mistakes were fixed once today. Come back tomorrow to clear them.' : 'No mistakes to fix. Nice!');
   SES = { mode: 'mistakes', queue, pos: 0, firstTry: {}, retried: {}, correct: 0, answered: 0, started: Date.now() };
   $('#session').classList.remove('hidden'); nextExercise();
 }
-function sessionTitle() { return SES.mode === 'lesson' ? SES.lesson.title : SES.mode === 'review' ? 'Review' : 'Mistakes'; }
+function sessionTitle() { return SES.mode === 'lesson' ? SES.lesson.title : SES.mode === 'review' ? 'Review' : 'Fix my mistakes'; }
 
 function nextExercise() {
   if (!SES) return;
@@ -1221,7 +1356,7 @@ function showFeedback(ex, r) {
   if (!SES || SES.locked) return;
   SES.locked = true;
   const accBar = $('#accBar'); if (accBar) accBar.remove();
-  const key = ex.id + (ex._review ? '#r' : '');
+  const key = ex.id + (ex._review ? '#r' : '') + (ex._mkey ? '#m' : '');
   const first = !(key in SES.firstTry);
   if (!r.skipped) {
     if (first) {
@@ -1229,13 +1364,13 @@ function showFeedback(ex, r) {
       if (r.ok) SES.correct++;
       recordSkill(ex.skill || 'reading', r.ok);
       const ids = ex._review ? [ex._review] : (ex.itemIds || []);
-      ids.forEach((id) => srUpdate(id, r.ok));
-      if (r.ok) { if (SES.mode === 'mistakes') clearMistake(ex); }
+      ids.forEach((id) => srUpdate(id, r.ok, ex._fresh));
+      if (r.ok) r.fixed = noteRight(ex);
       else addMistake(ex);
-      if (!r.ok && !SES.retried[key] && SES.mode !== 'mistakes') { SES.retried[key] = true; SES.queue.push(ex); }
-    } else if (r.ok && SES.mode !== 'mistakes') {
-      // corrected on the retry within the same lesson: still stays in mistakes review for later
+      if (!r.ok && !SES.retried[key]) { SES.retried[key] = true; SES.queue.push(ex); }
+      if (r.fixed === 'cleared') SES.cleared = (SES.cleared || 0) + 1;
     }
+    // a right answer on the retry within the same session does not clear the mistake
     save();
   } else {
     if (first) { SES.firstTry[key] = null; SES.answered++; }
@@ -1257,6 +1392,8 @@ function showFeedback(ex, r) {
   if (ex.explain && !r.skipped) bodyH += `<div class="small" style="margin-top:4px">${Look.icon('bulb')} ${esc(ex.explain)}</div>`;
   if (r.transcript && !r.ok && !r.skipped) bodyH += `<div class="small" style="margin-top:4px">${Look.icon('headphones')} ${esc(r.transcript)}</div>`;
   if (ex.ref) bodyH += `<div class="small muted" style="margin-top:4px">${Look.icon('book')} ${esc(ex.ref)}</div>`;
+  if (r.fixed === 'cleared') bodyH += `<div class="small fixed-note">${Look.icon('check')} Fixed: out of your mistakes notebook.</div>`;
+  else if (r.fixed === 'once') bodyH += `<div class="small fixed-note">${Look.icon('check')} Right once. Get it right on another day to clear it.</div>`;
   fb.className = 'feedback ' + cls;
   fb.innerHTML = `<div class="fb-title">${Look.icon(r.skipped ? 'skip' : r.ok ? 'check' : 'cross', 'fb-ic')} ${esc(title)}</div><div class="fb-body">${bodyH}</div><button class="btn" id="contBtn2">Continue</button>`;
   const foot = $('#exFoot'); foot.innerHTML = ''; foot.appendChild(fb);
@@ -1292,7 +1429,7 @@ function finishSession() {
   const info = xp > 0 ? addXP(xp, { lesson: SES.mode === 'lesson', review: SES.mode !== 'lesson' }) : { streak: streakInfo().streak };
   save(true);
   const mins = Math.max(1, Math.round((Date.now() - SES.started) / 60000));
-  const cheers = acc === 1 ? ['Perfect lesson!', '¡Perfecto!'] : acc >= 0.8 ? ['Great work!', '¡Muy bien!'] : ['Lesson complete!', '¡Bien hecho!'];
+  const cheers = acc === 1 ? [SES.mode === 'lesson' ? 'Perfect lesson!' : 'Perfect!', '¡Perfecto!'] : acc >= 0.8 ? ['Great work!', '¡Muy bien!'] : ['Lesson complete!', '¡Bien hecho!'];
   const extra = [];
   const st = streakInfo();
   if (st.streak > 0 && st.today) {
@@ -1306,10 +1443,11 @@ function finishSession() {
     const sub = info.goalReached ? 'Daily goal reached!' : (info.streakStarted ? 'Come back tomorrow to keep it going.' : `${(S.P.days[today()] || {}).xp || 0} XP today`);
     extra.push(`<div class="card streak-card"><div class="row">${Look.icon('flame', 'big-flame')}<div class="grow"><b>${head}</b><div class="small muted">${sub}</div></div></div><div class="week-dots">${dots}</div></div>`);
   } else if (info.goalReached) extra.push(`<div class="card row">${Look.icon('target', 'big-ic')}<b>Daily goal reached!</b></div>`);
+  if (SES.cleared) extra.push(`<div class="card row reward">${Look.icon('target', 'big-ic')}<div class="grow"><b>${SES.cleared} mistake${SES.cleared > 1 ? 's' : ''} fixed for good</b><div class="small muted">Out of your notebook: right on two different days.</div></div></div>`);
   if (info.freezeEarned) extra.push(`<div class="card row reward">${Look.icon('snow', 'big-ic ice')}<div class="grow"><b>You earned a streak freeze</b><div class="small muted">It protects your streak automatically if you miss a day.</div></div></div>`);
   if (info.levelUp) extra.push(`<div class="card row reward">${Look.icon('star', 'big-ic sunfill')}<div class="grow"><b>Level ${info.levelUp}!</b><div class="small muted">Keep going, you're on a roll.</div></div></div>`);
   $('#session').innerHTML = `<div class="s-inner"><div class="s-body done-screen">${Look.sol('cheer', 'hero')}<h1>${esc(pick(cheers))}</h1>
-    <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : SES.mode === 'review' ? 'Review session' : 'Mistakes review'}</p>
+    <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : SES.mode === 'review' ? 'Review session' : 'Fix my mistakes'}</p>
     <div class="stat-grid tiles"><div class="stat xp"><div class="l">XP</div><div class="v">+${xp}</div></div><div class="stat ok"><div class="l">Accuracy</div><div class="v">${Math.round(acc * 100)}%</div></div><div class="stat fire"><div class="l">Time</div><div class="v">${mins}′</div></div></div>
     ${extra.join('')}</div><div class="s-foot"><button class="btn" id="fin">Continue</button></div></div>`;
   Look.confetti($('#session'), info.freezeEarned || info.levelUp ? 80 : 46);

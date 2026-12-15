@@ -71,7 +71,7 @@ const Sync = (() => {
       if (dr) own.days[d] = addRec(own.days[d], dr);
     }
     own.freezes += (P.freezes || 0) - (snap.freezes || 0);
-    for (const k of Object.keys(P.mistakes)) if (!snap.mistakes[k]) own.mistakeOps[k] = { t: now, v: P.mistakes[k] };
+    for (const k of Object.keys(P.mistakes)) if (JSON.stringify(P.mistakes[k]) !== JSON.stringify(snap.mistakes[k])) own.mistakeOps[k] = { t: now, v: P.mistakes[k] };
     for (const k of Object.keys(snap.mistakes)) if (!P.mistakes[k]) own.mistakeOps[k] = { t: now, v: null };
     const s = pickSettings(P.settings);
     if (JSON.stringify(s) !== JSON.stringify(snap.settings)) own.settings = { t: now, v: clone(s) };

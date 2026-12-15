@@ -506,3 +506,26 @@ input[type="date"], input[type="time"] { border: 2px solid var(--line); border-r
 .st-peek .st-text { font-size: 16px; }
 .st-new { margin-top: 14px; }
 .st-room { height: 150px; }
+
+/* ---------- grammar coach and verb trainer (1.8.0) ---------- */
+.vt-card { text-align: center; padding: 14px 8px 6px; }
+.vt-tense { margin-bottom: 10px; }
+.vt-tense .pchip { margin-left: 0; font-size: 13px; padding: 3px 10px; }
+.vt-inf { display: flex; align-items: center; justify-content: center; gap: 10px; font-family: "Fraunces", Georgia, serif; font-size: 30px; }
+.vt-pron { font-size: 24px; font-weight: 800; margin: 14px 0 8px; color: var(--brand); }
+.vt-dots { color: var(--muted); font-weight: 400; }
+.vt-end .list li { padding: 6px 0; }
+.vt-end .pchip { margin-left: 0; min-width: 52px; text-align: center; }
+.gc-tenses { display: flex; flex-wrap: wrap; gap: 6px; }
+.gc-tenses .btn { text-transform: none; }
+.gc-tenses small { opacity: .75; font-weight: 600; }
+.gc-unit summary { cursor: pointer; list-style: none; padding: 2px 0; }
+.gc-unit summary::-webkit-details-marker { display: none; }
+.gc-unit summary::before { content: "▸ "; color: var(--muted); }
+.gc-unit[open] summary::before { content: "▾ "; }
+.gc-unit .list { margin-top: 8px; }
+.gc-unit .pchip, .gc-track .pchip { margin-left: 0; }
+.gc-guide { margin: -4px 0 14px; text-transform: none; }
+.gc-traps ul { margin: 6px 0 0; padding-left: 20px; }
+.gc-traps li { margin: 4px 0; }
+.gc-kick { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--fire); margin: 0 0 6px; }

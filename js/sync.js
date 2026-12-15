@@ -19,7 +19,7 @@
 
 const Sync = (() => {
   const CFG = window.HABLO_SYNC_CONFIG || null;
-  const SYNC_SETTINGS = ['dailyGoal', 'rate', 'sound', 'plan', 'remind']; // voices differ per device
+  const SYNC_SETTINGS = ['dailyGoal', 'rate', 'sound', 'plan', 'remind', 'verbTenses']; // voices differ per device
   const FIELDS = ['xp', 'lessons', 'reviews', 'correct', 'total'];
   const st = { phase: 'off', email: '', error: '' }; // off | loading | signedout | syncing | ok | error
   let fb = null, auth = null, db = null, user = null;

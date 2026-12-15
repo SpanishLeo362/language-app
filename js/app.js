@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.10.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -14,7 +14,7 @@ const LANGS = {
 };
 const SR_INTERVALS = [0, 1, 3, 7, 14, 30, 60, 120]; // days, by box
 const REVIEW_SIZE = 15;
-const MAX_FREEZES = 2;
+const MAX_FREEZES = 3; // 2 before 1.10.0
 
 /* ---------------- small helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -494,6 +494,7 @@ const langName = () => (LANGS[S.P.lang] ? LANGS[S.P.lang].name : S.P.lang);
 /* Sounds (generated, no files) */
 let actx = null;
 function beep(ok) {
+  if (window.Motivate) Motivate.buzz(ok ? 35 : [70, 60, 70]); // phone vibration (1.10.0), its own switch
   if (!S.P.settings.sound) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -624,6 +625,7 @@ function renderLearn(v) {
       <div class="bar" title="${r.xp} / ${goal} XP today"><i style="width:${clamp(r.xp / goal, 0, 1) * 100}%"></i></div></div>
     </div>
     ${window.Plan ? Plan.homeHtml() : ''}
+    ${window.Motivate ? Motivate.homeHtml() : ''}
     <div class="quick">
       <button class="btn ${nl ? '' : 'ghost'}" id="contBtn">${Look.icon('play')} ${nl ? 'Continue' : 'All done!'}</button>
       <button class="btn purple" id="revBtn">${Look.icon('review')} Review ${due ? `<span class="n">${due}</span>` : (nw ? '<span class="n">new</span>' : '')}</button>
@@ -663,6 +665,7 @@ function renderLearn(v) {
   $$('[data-lesson]', v).forEach((b) => b.onclick = () => lessonSheet(b.dataset.lesson));
   $$('[data-unit]', v).forEach((b) => b.onclick = () => b.dataset.what === 'guide' ? unitGuide(b.dataset.unit) : unitWords(b.dataset.unit));
   if (window.Plan) Plan.wireHome(v);
+  if (window.Motivate) Motivate.wireHome(v);
   wireBanners();
 }
 function wireBanners() {
@@ -811,7 +814,8 @@ function renderProgress(v) {
   v.innerHTML = `<h1>Progress</h1>
     <div class="card"><div class="row"><div class="lvl-star">${Look.icon('star')}</div><div class="grow"><h3>Level ${lv.level}</h3><div class="bar dark purple"><i style="width:${(lv.into / lv.need) * 100}%"></i></div><div class="small muted">${lv.into} / ${lv.need} XP to level ${lv.level + 1} · ${lv.total} XP in total</div></div></div></div>
     <div class="stat-grid"><div class="stat fire"><div class="v">${Look.icon('flame')} ${st.streak}</div><div class="l">Day streak</div></div><div class="stat"><div class="v">${Look.icon('trophy')} ${bestStreak()}</div><div class="l">Best streak</div></div><div class="stat"><div class="v">${Look.icon('snow', 'ice-c')} ${S.P.freezes}</div><div class="l">Freezes</div></div></div>
-    <div class="card"><h3>This week</h3>
+    ${window.Motivate ? Motivate.progressHtml() : ''}
+    <div class="card"><h3>Last 7 days</h3>
       <div class="week"><div class="goal-line" style="bottom:${(goal / max) * 100 * 0.78 + 22}%"></div>${bars}</div>
       <p class="small muted">Red = daily goal met · gold = some practice · blue = streak freeze used</p>
       <div class="stat-grid"><div class="stat xp"><div class="v">${w.xp}</div><div class="l">XP</div></div><div class="stat"><div class="v">${w.met}/7</div><div class="l">Goal days</div></div><div class="stat ok"><div class="v">${w.total ? Math.round((w.correct / w.total) * 100) + '%' : '—'}</div><div class="l">Accuracy</div></div></div>
@@ -824,6 +828,7 @@ function renderProgress(v) {
       <div class="row"><div class="grow">Lessons finished</div><b>${Object.keys(S.P.lessonsDone).filter((l) => S.idx.lessons[l]).length} / ${Object.keys(S.idx.lessons).length}</b></div>
       <div class="row"><div class="grow">Words &amp; phrases learning</div><b>${Object.keys(S.P.cards).filter((id) => S.idx.items[id]).length}</b></div>
       <div class="row"><div class="grow">Known well</div><b>${knownCount()}</b></div></div>`;
+  if (window.Motivate) Motivate.wireProgress(v);
 }
 
 /* ---------------- Settings tab ---------------- */
@@ -851,6 +856,7 @@ function renderSettings(v) {
       <div class="set-row"><span class="lbl">Speaking speed</span><div class="seg">${[[0.8, 'Slower'], [0.95, 'Normal'], [1.1, 'Faster']].map(([r, l]) => `<button data-rate="${r}" class="${S.P.settings.rate === r ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="set-row"><span class="lbl">Test</span><button class="btn small ghost" id="tVoice">${Look.icon('speaker')} Play</button><button class="btn small ghost" id="tMic">${Look.icon('mic')} Microphone</button></div>
       <div class="set-row"><span class="lbl">Sound effects</span><div class="seg"><button data-snd="1" class="${S.P.settings.sound ? 'on' : ''}">On</button><button data-snd="0" class="${S.P.settings.sound ? '' : 'on'}">Off</button></div></div>
+      ${window.Motivate ? Motivate.settingsRow() : ''}
       <p class="small muted">${vs.length ? '' : 'Add a voice: on Android, Settings → General management → Text-to-speech → Google → install Spanish. On Windows, Settings → Time & language → Speech → Add voices → Spanish (Spain). '}Speech recognition (speaking exercises) needs an internet connection. Offline, speaking exercises switch to "say it aloud and check yourself".</p></div>
     <div class="card"><h3>${Look.icon('save')} Backup &amp; move to another device</h3>
       <p class="small muted">The backup file holds your progress and lesson packs. Restore it on your other device to bring it up to date: progress from both devices is combined, nothing is lost.</p>
@@ -858,6 +864,7 @@ function renderSettings(v) {
       <p class="small muted">Last saved: ${S.P.lastBackup ? new Date(S.P.lastBackup).toLocaleString() : 'never'}</p></div>
     <div class="card"><h3>ℹ️ App</h3>
       ${S.installEvt ? '<div class="set-row"><span class="lbl">Install on this device</span><button class="btn small" id="instBtn">Install</button></div>' : ''}
+      ${window.Motivate ? Motivate.tourRow() : ''}
       <div class="set-row"><span class="lbl">Version</span><span class="muted">${APP_VERSION}</span><button class="btn small ghost" id="updChk">Check for update</button></div>
       <div class="set-row"><span class="lbl">Start over (deletes progress on this device)</span><button class="btn small danger" id="resetBtn">Reset</button></div></div>`;
   $('#impBtn').onclick = () => openFile();
@@ -883,6 +890,7 @@ function renderSettings(v) {
   };
   if (window.Sync) Sync.wire();
   if (window.Plan) Plan.wireSettings(v);
+  if (window.Motivate) Motivate.wireSettings(v);
   $('#bkBtn').onclick = () => backup(false);
   const sh = $('#shBtn'); if (sh) sh.onclick = () => backup(true);
   $('#rsBtn').onclick = () => openFile();
@@ -1512,14 +1520,18 @@ function finishSession() {
   if (SES.cleared) extra.push(`<div class="card row reward">${Look.icon('target', 'big-ic')}<div class="grow"><b>${SES.cleared} mistake${SES.cleared > 1 ? 's' : ''} fixed for good</b><div class="small muted">Out of your notebook: right on two different days.</div></div></div>`);
   if (info.freezeEarned) extra.push(`<div class="card row reward">${Look.icon('snow', 'big-ic ice')}<div class="grow"><b>You earned a streak freeze</b><div class="small muted">It protects your streak automatically if you miss a day.</div></div></div>`);
   if (info.levelUp) extra.push(`<div class="card row reward">${Look.icon('star', 'big-ic sunfill')}<div class="grow"><b>Level ${info.levelUp}!</b><div class="small muted">Keep going, you're on a roll.</div></div></div>`);
+  const mot = window.Motivate ? Motivate.afterSession(info, xp) : { html: '' }; // weekly best + new badges (1.10.0)
+  if (mot.html) extra.push(mot.html);
   $('#session').innerHTML = `<div class="s-inner"><div class="s-body done-screen">${Look.sol('cheer', 'hero')}<h1>${esc(pick(cheers))}</h1>
     <p class="muted">${SES.mode === 'lesson' ? esc(SES.lesson.title) : esc(MODE_NAMES[SES.mode] || '')}</p>
     <div class="stat-grid tiles"><div class="stat xp"><div class="l">XP</div><div class="v">+${xp}</div></div><div class="stat ok"><div class="l">Accuracy</div><div class="v">${Math.round(acc * 100)}%</div></div><div class="stat fire"><div class="l">Time</div><div class="v">${mins}′</div></div></div>
     ${extra.join('')}</div><div class="s-foot"><button class="btn" id="fin">Continue</button></div></div>`;
-  Look.confetti($('#session'), info.freezeEarned || info.levelUp ? 80 : 46);
+  Look.confetti($('#session'), info.freezeEarned || info.levelUp || mot.big ? 80 : 46);
   $('#fin').onclick = closeSession;
   if (SES.afterFinish) SES.afterFinish();
   fanfare();
+  if (mot.sound) setTimeout(() => Motivate.play(mot.sound), 650);
+  else if (window.Motivate) Motivate.buzz([50, 40, 50]);
 }
 
 /* ---------------- start-up ---------------- */
@@ -1538,6 +1550,7 @@ async function boot() {
   save();
   render();
   if (fr && fr.used) toast(`${fr.used} streak freeze${fr.used > 1 ? 's' : ''} used – your streak is safe!`, 4500);
+  if (window.Motivate) Motivate.boot(); // achievements already earned; welcome tour or what's new (1.10.0)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
       const reg = await navigator.serviceWorker.register('sw.js');

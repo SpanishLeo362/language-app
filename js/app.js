@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },

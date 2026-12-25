@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -60,18 +60,37 @@ function wordMatch(heard, target) {
   return dp[a.length][b.length] / b.length;
 }
 /* Accepted typed forms of a vocab/phrase "es" field: "el ocio" -> also "ocio";
-   "me vuelve loco / loca" -> "me vuelve loco", "me vuelve loca". */
+   "me vuelve loco / loca" -> "me vuelve loco", "me vuelve loca";
+   "le vendeur / la vendeuse" -> "le vendeur", "la vendeuse"; "l'avocat(e)" -> "l'avocat", "l'avocate". */
+const ARTICLE = /^(?:(?:el|la|los|las|un|una|unos|unas|le|les|une|des)\s+|l['’])(?=\S)/i;
 function formsOf(es) {
-  const out = new Set([es]);
-  const clean = es.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  out.add(clean);
-  const m = clean.match(/^(.*?)(\S+)\s*\/\s*(\S+)(.*)$/);
-  if (m) { out.add((m[1] + m[2] + m[4]).trim()); out.add((m[1] + m[3] + m[4]).trim()); }
-  for (const f of Array.from(out)) {
+  const out = new Set();
+  const tidy = (s) => s.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const versions = [tidy(es)];
+  if (/[oe]\/a\b/i.test(es)) versions.splice(0, 1, tidy(es.replace(/([oe])\/a\b/gi, '$1')), tidy(es.replace(/[oe]\/a\b/gi, 'a'))); // "pequeño/a"
+  const opened = tidy(es.replace(/([a-zà-ÿœ])\(([a-zà-ÿ]{1,3})\)/gi, '$1$2')); // the feminine written in brackets
+  if (opened !== versions[0]) versions.push(opened);
+  for (const v of versions) {
+    const parts = v.split(/\s+\/\s+/).filter(Boolean);
+    if (parts.length < 2) { out.add(v); continue; }
+    const words = parts.map((p) => p.replace(/[!?¡¿.,…]/g, ' ').trim().split(/\s+/));
+    const same = (at) => words.every((w) => w.at(at).toLowerCase() === words[0].at(at).toLowerCase());
+    const whole = parts.every((p) => ARTICLE.test(p)) || words.every((w) => w.length === 1)
+      || (words.every((w) => w.length > 1) && (same(0) || same(-1)));
+    if (!whole) { // one word changes inside a longer phrase: "a corto / largo plazo"
+      const m = v.match(/^(.*?)(\S+)\s*\/\s*(\S+)(.*)$/);
+      if (m) { out.add((m[1] + m[2] + m[4]).trim()); out.add((m[1] + m[3] + m[4]).trim()); }
+    }
+    const apart = words.every((w) => w.length > 1) || (words[0].length === 1 && !/^(el|la|los|las|le|les|un|une)$/i.test(parts[0]));
+    if (whole || apart) parts.forEach((p) => out.add(p));
+  }
+  for (const f of Array.from(out).concat(es)) {
     const a = f.match(/^(el|la|los|las|un|una|unos|unas)\s+(.+)$/i);
     if (a) out.add(a[2]);
   }
-  return Array.from(out).filter((f) => !f.includes('/'));
+  const list = Array.from(out).filter((f) => !/\s\/\s/.test(f));
+  list.push(es); // the card typed exactly as it is shown
+  return list;
 }
 
 /* ---------------- storage (IndexedDB) ---------------- */

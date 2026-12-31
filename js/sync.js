@@ -23,6 +23,7 @@ const Sync = (() => {
   const FIELDS = ['xp', 'lessons', 'reviews', 'correct', 'total'];
   const st = { phase: 'off', email: '', error: '' }; // off | loading | signedout | syncing | ok | error
   let fb = null, auth = null, db = null, user = null;
+  const ERASE_DOC = '_erase'; let erasing = false;
   let running = null, again = false, timer = null, applying = false, lastUpload = '';
   let readyRes; const readyP = new Promise((r) => { readyRes = r; });
   const clone = (o) => JSON.parse(JSON.stringify(o == null ? null : o));
@@ -129,7 +130,7 @@ const Sync = (() => {
 
   /* ---------- the sync itself ---------- */
   async function runSync() {
-    if (!user || !db) return false;
+    if (!user || !db || erasing) return false;
     if (typeof SES !== 'undefined' && SES) { again = true; return false; } // never during a lesson
     if (!navigator.onLine) { st.phase = 'offline'; refresh(); return false; }
     st.phase = 'syncing'; st.error = ''; refresh();
@@ -137,9 +138,18 @@ const Sync = (() => {
       const col = fb.collection(db, 'users', user.uid, 'devices');
       const snapList = await fb.getDocs(col);
       const remote = [];
+      const mark = snapList.docs.filter((d) => d.id === ERASE_DOC).map((d) => d.data().id)[0] || null;
+      if (mark && S.P.eraseId !== mark) {
+        // Everything was erased from another device since this one last synced: start clean here too.
+        // A device that never joined sync has nothing old to lose and simply joins.
+        if (S.P.sync && !(typeof SES !== 'undefined' && SES)) { await wipeDevice(mark, 'other'); return true; }
+        if (!S.P.sync) S.P.eraseId = mark; else { again = true; st.phase = 'ok'; refresh(); return false; }
+      }
       for (const d of snapList.docs) {
-        if (S.P.sync && d.id === S.P.sync.deviceId) continue;
-        try { remote.push(await unpack(d.data())); } catch (e) { console.warn('Hablo sync: skipped unreadable device data', d.id, e); }
+        if (d.id === ERASE_DOC || (S.P.sync && d.id === S.P.sync.deviceId)) continue;
+        const x = d.data();
+        if (x.erased || (mark && x.erase !== mark)) continue; // progress from before "Erase everything"
+        try { remote.push(await unpack(x)); } catch (e) { console.warn('Hablo sync: skipped unreadable device data', d.id, e); }
       }
       if (typeof SES !== 'undefined' && SES) { again = true; st.phase = 'ok'; refresh(); return false; }
       // From here to the upload snapshot nothing awaits, so no change can slip in between.
@@ -158,7 +168,7 @@ const Sync = (() => {
       applying = true; try { await save(true); } finally { applying = false; }
       if (payloadTxt !== lastUpload) {
         const body = await pack(payloadObj);
-        await fb.setDoc(fb.doc(db, 'users', user.uid, 'devices', P.sync.deviceId), Object.assign({ v: 1, name: deviceName(), app: APP_VERSION, updatedAt: stamp }, body));
+        await fb.setDoc(fb.doc(db, 'users', user.uid, 'devices', P.sync.deviceId), Object.assign({ v: 1, name: deviceName(), app: APP_VERSION, updatedAt: stamp, erase: P.eraseId || null }, body));
         lastUpload = payloadTxt;
       }
       P.sync.last = stamp;
@@ -171,6 +181,43 @@ const Sync = (() => {
       st.phase = 'error'; st.error = plainError(e); refresh();
       return false;
     }
+  }
+
+  /* ---------- "Erase everything" (since 1.11.0), see docs/SYNC.md ---------- */
+  async function wipeDevice(eraseId, why) {
+    erasing = true;
+    clearTimeout(timer);
+    const old = S.P; const keep = clone(old.settings);
+    keep.plan = { week: (keep.plan && keep.plan.week) || 7 }; delete keep.verbTenses; // the targets go, times and voices stay
+    const P = freshProgress(); P.lang = old.lang; P.settings = Object.assign(P.settings, keep);
+    if (eraseId) {
+      P.eraseId = eraseId;
+      if (old.sync) { join(P); P.sync.deviceId = old.sync.deviceId; } // same device, so its reminders keep working
+    }
+    clearTimeout(saveTimer); S.P = P; // first, so that no late save can write the old progress back
+    try { await DB.eraseAll(P); } catch (e) { S.P = old; erasing = false; throw e; }
+    S.packs = []; S.listen = {}; S.stories = {}; S.grammar = {}; S.tests = {};
+    try { localStorage.removeItem('hablo-plan-hint'); sessionStorage.setItem('hablo-erased', why); } catch (e) { /* only the message is lost */ }
+    location.reload();
+    await new Promise(() => {}); // the page is going away: nothing may run after this
+  }
+  /* Everywhere when signed in (the online copy first, then this device; the others
+     follow when they next sync). Not signed in: this device only. */
+  async function eraseEverything() {
+    if (!user || !db) { await wipeDevice(S.P.eraseId || null, 'local'); return; }
+    if (running) await running;
+    erasing = true;
+    try {
+      const col = fb.collection(db, 'users', user.uid, 'devices');
+      const list = await fb.getDocs(col);
+      const id = String(Date.now()) + Math.random().toString(36).slice(2);
+      const at = new Date().toISOString();
+      const put = (docId, data) => fb.setDoc(fb.doc(db, 'users', user.uid, 'devices', docId), data);
+      await put(ERASE_DOC, { v: 1, id, at });
+      // From here on older copies are ignored everywhere; blanking them removes the data itself.
+      for (const d of list.docs) if (d.id !== ERASE_DOC) { try { await put(d.id, { v: 1, erased: true, updatedAt: at }); } catch (e) { console.warn('Hablo erase: could not blank', d.id, e); } }
+      await wipeDevice(id, 'all');
+    } catch (e) { erasing = false; throw new Error(plainError(e)); }
   }
   function now() {
     if (!running) running = runSync().finally(() => { running = null; if (again) { again = false; soon(1500); } });
@@ -281,7 +328,7 @@ const Sync = (() => {
   }
 
   return {
-    init, now, soon, cardHtml, wire, enabled, remindWrite, remindRead,
+    init, now, soon, eraseEverything, cardHtml, wire, enabled, remindWrite, remindRead,
     deviceId: () => (S.P.sync && S.P.sync.deviceId) || null,
     active: () => !!user,
     ready: (ms) => Promise.race([readyP, new Promise((r) => setTimeout(r, ms))]),

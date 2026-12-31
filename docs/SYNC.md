@@ -27,6 +27,13 @@ service cloud.firestore {
 - Triggers: start-up, end of a session, a save (4 s later), back online, app shown again, every 3 min while visible, "Sync now".
 - A device that is reset or reinstalled joins as a new device; old device documents keep counting. Do not delete device documents.
 
+## Erase everything (v1.11.0)
+Settings → App → "Erase everything" (approved by him 2026-12-31). Signed in: writes `devices/_erase` = `{ id, at }`, blanks every device document (`{ erased: true }`), then empties this device (packs, practice files, progress; settings and reminder times stay, catch-up targets go) and reloads.
+- Each device keeps the last erase id in `S.P.eraseId` and writes it on its own document as `erase`. A device document whose `erase` differs from the current id is ignored, so an old copy uploaded late (an app not yet updated) cannot bring old progress back.
+- A device that has synced before and finds a new erase id empties itself too and shows a message. A device that never synced only takes over the id: lessons already imported there stay.
+- The device id stays the same, so reminder subscriptions keep working.
+- Not signed in: this device only (the button's text says so).
+
 ## Rebuilding the Firebase bundle
 ```
 npm i firebase esbuild

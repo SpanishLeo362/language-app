@@ -4,7 +4,7 @@
    never lesson packs, copied to Leonidas's own Firebase project. */
 'use strict';
 
-const APP_VERSION = '1.10.1';
+const APP_VERSION = '1.11.0';
 const LANGS = {
   es: { name: 'Spanish', flag: '🇪🇸', locale: 'es-ES', accents: 'á é í ó ú ü ñ ¿ ¡' },
   fr: { name: 'French', flag: '🇫🇷', locale: 'fr-FR', accents: 'à â æ ç é è ê ë î ï ô œ ù û ü ÿ « »' },
@@ -121,6 +121,15 @@ const DB = {
   allPacks() { return DB.tx('packs', 'readonly', (s) => s.getAll()); },
   putPack(p) { return DB.tx('packs', 'readwrite', (s) => s.put(p)); },
   delPack(id) { return DB.tx('packs', 'readwrite', (s) => s.delete(id)); },
+  eraseAll(progress) { // lessons, practice files and progress go together or not at all
+    return new Promise((res, rej) => {
+      const t = DB.db.transaction(['packs', 'kv'], 'readwrite');
+      t.objectStore('packs').clear();
+      t.objectStore('kv').clear();
+      t.objectStore('kv').put(progress, 'progress');
+      t.oncomplete = () => res(); t.onerror = t.onabort = () => rej(t.error);
+    });
+  },
   get(k) { return DB.tx('kv', 'readonly', (s) => s.get(k)); },
   set(k, v) { return DB.tx('kv', 'readwrite', (s) => s.put(v, k)); }
 };
@@ -885,7 +894,8 @@ function renderSettings(v) {
       ${S.installEvt ? '<div class="set-row"><span class="lbl">Install on this device</span><button class="btn small" id="instBtn">Install</button></div>' : ''}
       ${window.Motivate ? Motivate.tourRow() : ''}
       <div class="set-row"><span class="lbl">Version</span><span class="muted">${APP_VERSION}</span><button class="btn small ghost" id="updChk">Check for update</button></div>
-      <div class="set-row"><span class="lbl">Start over (deletes progress on this device)</span><button class="btn small danger" id="resetBtn">Reset</button></div></div>`;
+      <div class="set-row"><span class="lbl">Start over (deletes progress on this device)</span><button class="btn small danger" id="resetBtn">Reset</button></div>
+      <div class="set-row"><span class="lbl">Start completely clean (deletes all lessons, practice files and progress${window.Sync && Sync.active() ? ', on all your devices' : ' on this device'})</span><button class="btn small danger" id="eraseBtn">Erase everything</button></div></div>`;
   $('#impBtn').onclick = () => openFile();
   if (window.Listen) Listen.wireSettings(v);
   if (window.Stories) Stories.wireSettings(v);
@@ -922,6 +932,18 @@ function renderSettings(v) {
     const ok = await modal('Reset everything on this device?', '<p>This deletes your streak, XP and review progress on <b>this device</b>. Lesson packs stay. Save a backup first if unsure.</p>', [{ label: 'Cancel', cls: 'ghost' }, { label: 'Delete progress', cls: 'danger', value: true }]);
     if (!ok) return;
     const keep = S.P.settings; S.P = freshProgress(); S.P.settings = keep; await save(true); buildIndex(); render(); toast('Progress reset.');
+  };
+  $('#eraseBtn').onclick = async () => {
+    const all = window.Sync && Sync.active();
+    const what = '<p>This deletes <b>all lessons, all practice files, your streak, XP and all review progress</b>. It cannot be undone.</p>';
+    const where = all ? '<p>It clears this device and the online copy now. Your other devices clear themselves the next time you open Hablo there with internet. Your settings and reminder times stay.</p>'
+      : `<p>It clears <b>this device only</b>.${window.Sync && Sync.enabled() ? ' You are not signed in to sync, so your online copy stays and would come back when you sign in. To clear everything everywhere, press Cancel and sign in first.' : ''}</p>`;
+    const ok = await modal('Erase everything?', what + where, [{ label: 'Cancel', cls: 'ghost' }, { label: 'Erase everything', cls: 'danger', value: true }]);
+    if (!ok) return;
+    if (all && !navigator.onLine) return void modal('No internet', '<p>Nothing was erased. Connect to the internet and try again, so the online copy is cleared too.</p>');
+    toast('Erasing…', 8000);
+    try { if (window.Sync) await Sync.eraseEverything(); }
+    catch (e) { modal('Nothing was erased', `<p>${esc(e.message || String(e))}</p>`); }
   };
   wireBanners();
 }
@@ -1569,6 +1591,10 @@ async function boot() {
   save();
   render();
   if (fr && fr.used) toast(`${fr.used} streak freeze${fr.used > 1 ? 's' : ''} used – your streak is safe!`, 4500);
+  let erased = null; try { erased = sessionStorage.getItem('hablo-erased'); sessionStorage.removeItem('hablo-erased'); } catch (e) { /* no message */ }
+  if (erased) await modal('Hablo is empty and ready', erased === 'other' ? '<p>You erased everything on your other device, so this one was cleared too. You can import your lessons now.</p>'
+    : erased === 'all' ? '<p>All lessons and progress are gone from this device and from the online copy.</p><p><b>Next:</b> open Hablo on your other device and wait for this same message there. Then import your lessons on each device.</p>'
+      : '<p>All lessons and progress are gone from this device. You can import your lessons now.</p>');
   if (window.Motivate) Motivate.boot(); // achievements already earned; welcome tour or what's new (1.10.0)
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     try {
